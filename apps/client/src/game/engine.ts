@@ -3,6 +3,7 @@ import type {
   CalledLocation,
   ConditionInstance,
   MeleeGrip,
+  MeleeWeaponInstance,
   CombatActionState,
   CombatSession,
   DamageInput,
@@ -122,6 +123,7 @@ import {
 import {
   actorRuntime,
   bonusOf,
+  meleeInstance,
   engineProvenance,
   engineSource,
   engineWeapons,
@@ -135,6 +137,7 @@ import {
 import type { ArsenalWeapon } from '../../../../packages/canonical-data/src/arsenal';
 import {
   isBow,
+  plainCounterpart,
   radProtectedArmour,
   sealedArmour,
   weaponById,
@@ -3637,7 +3640,19 @@ function resolveAttack(
     throw new Error('Оружие не принадлежит атакующему');
   const problem = weaponProblem(selected.arsenal);
   if (problem) throw new Error(`${selected.name}: ${problem}`);
-  const arsenalWeapon = selected.arsenal!;
+  // «ЭМИ» (ruling 189): in a serious failure a technological melee weapon fights as the
+  // ordinary weapon of its type — its profile and properties for this blow.
+  const plain =
+    weaponKind(selected.arsenal!) === 'melee' &&
+    b.positions[command.actor] &&
+    emiLevelAt(b, state, posOf(b, command.actor)) >= 2
+      ? plainCounterpart(selected.arsenal!)
+      : null;
+  const arsenalWeapon = plain ?? selected.arsenal!;
+  const plainRestore = plain
+    ? swapMeleeTemplate(state, command.weapon, command.actor, plain)
+    : null;
+  if (plain) logs.push({ type: 'emi-plain', weapon: selected.name, as: plain.name });
   if (state.wounds.combat.session.phase === 'ready')
     throw new Error('Бой ещё не начат: нажмите «Начать бой»');
   setPhase('turn');
@@ -4715,6 +4730,7 @@ function resolveAttack(
     };
   }
   if (fistsRestore) restoreFists(state, command.actor, fistsRestore);
+  if (plainRestore) swapBack(state, command.weapon, plainRestore);
   const damage = hits.map((hit) =>
     resolveHit(
       b,
@@ -4864,6 +4880,42 @@ export function watchSectors(b: Battle) {
     const p = posOf(b, id);
     return [{ actor: id, x: p.x, y: p.y, heading: ov.sector.headingDegrees }];
   });
+}
+/** Puts the ordinary weapon's melee profile on the weapon for one blow (ruling 189). */
+function swapMeleeTemplate(
+  state: EngineState,
+  weaponId: WeaponId,
+  actor: ActorId,
+  plain: ArsenalWeapon,
+): MeleeWeaponInstance['template'] | null {
+  const melee = state.wounds.combat.melee;
+  const w = melee?.weapons[weaponId];
+  if (!melee || !w) return null;
+  const template = meleeInstance(weaponId, actor, plain).template;
+  state.wounds = {
+    ...state.wounds,
+    combat: {
+      ...state.wounds.combat,
+      melee: { ...melee, weapons: { ...melee.weapons, [weaponId]: { ...w, template } } },
+    },
+  };
+  return w.template;
+}
+function swapBack(
+  state: EngineState,
+  weaponId: WeaponId,
+  template: MeleeWeaponInstance['template'],
+) {
+  const melee = state.wounds.combat.melee;
+  const w = melee?.weapons[weaponId];
+  if (!melee || !w) return;
+  state.wounds = {
+    ...state.wounds,
+    combat: {
+      ...state.wounds.combat,
+      melee: { ...melee, weapons: { ...melee.weapons, [weaponId]: { ...w, template } } },
+    },
+  };
 }
 /** «Свободная ладонь» (ruling 181): the weapon is worn on the wrist and takes no hand. */
 export function freePalm(b: Battle, weapon: WeaponId): boolean {

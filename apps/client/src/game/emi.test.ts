@@ -63,3 +63,31 @@ describe('EMI', () => {
     expect(activeEmis(b)).toEqual([]);
   });
 });
+
+describe('EMI on technological melee weapons (ruling 189)', () => {
+  it('counterparts: a power sword fights as a «Меч», a heavy hammer as a two-handed one', async () => {
+    const { plainCounterpart, arsenal } = await import('./arsenal');
+    const find = (name: string) => arsenal.weapons.find((w) => w.name === name);
+    expect(plainCounterpart(find('Силовой меч')!)?.name).toBe('Меч');
+    expect(plainCounterpart(find('Тяжёлый громовой молот')!)?.name).toBe('Двуручный боевой молот');
+    expect(plainCounterpart(find('Меч')!)).toBeNull();
+  });
+  it('in a serious failure the chainsword strikes as a «Меч»; its own profile comes back after', async () => {
+    const { placeActor, takeWeapon, attack } = await import('./engine');
+    const b = createBattle();
+    placeActor(b, 'pak', 6.5, 10.5);
+    takeWeapon(b, { id: 'sw', actor: 'kelus-drakar', weapon: 'kelus-drakar:1' });
+    startCombat(b, fixedDice('10:9,10:2'));
+    const round = getEngine(b).wounds.combat.session.roundNumber;
+    getEngine(b).emis = [{ id: 'f', x: 5.5, y: 10.5, r: 2, roll: 5, fromRound: round }];
+    const before = getEngine(b).wounds.combat.melee!.weapons['kelus-drakar:1']!.template;
+    attack(
+      b,
+      { ...shot, id: 'blow', weapon: 'kelus-drakar:1' },
+      { roll: (sides: number) => (sides === 100 ? 99 : 5) },
+    );
+    const entry = JSON.stringify(b.log.at(-1));
+    expect(entry).toContain('emi-plain');
+    expect(getEngine(b).wounds.combat.melee!.weapons['kelus-drakar:1']!.template).toEqual(before);
+  });
+});

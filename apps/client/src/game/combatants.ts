@@ -203,7 +203,7 @@ export function meleeGrips(family: string, twoHanded: boolean): MeleeGrip[] {
     ...(['axe', 'hook', 'hammer'].includes(family) ? (['fist'] as const) : []),
   ];
 }
-function meleeInstance(id: string, owner: ActorId, w: ArsenalWeapon): MeleeWeaponInstance {
+export function meleeInstance(id: string, owner: ActorId, w: ArsenalWeapon): MeleeWeaponInstance {
   const source = { kind: 'arsenal', id: `${w.sheet}, стр. ${w.source.row}: ${w.name}` };
   const twoHanded = /2р/.test(w.classNote ?? '');
   const family = meleeFamily(w.name);

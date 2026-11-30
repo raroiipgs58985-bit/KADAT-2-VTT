@@ -372,3 +372,32 @@ export function withArmourFromItems<
     undersuit: fill.undersuit ?? { head: null, torso: null, arms: null, legs: null },
   };
 }
+
+/** Technological melee groups of «ХТХ и примитив» (ruling 189): power, shock, vibro, chain. */
+const HIGH_TECH = ['Силовое оружие', 'Цепное оружие', 'Вибро-оружие', 'Шоковое оружие'];
+export const highTechMelee = (w: ArsenalWeapon) =>
+  w.sheet === 'ХТХ и примитив' && HIGH_TECH.some((g) => (w.group ?? '').startsWith(g));
+/**
+ * The ordinary weapon of the same type for a technological melee weapon in a serious EMI
+ * failure (ruling 189: a power sword fights as a «Меч»). Null — no ordinary counterpart found.
+ */
+export function plainCounterpart(w: ArsenalWeapon): ArsenalWeapon | null {
+  if (!highTechMelee(w)) return null;
+  const n = w.name.toLowerCase();
+  const two = /2р/.test(w.classNote ?? '') || /двуручн|тяж[её]л/.test(n);
+  const pick = (one: string, both?: string) => matchWeaponByName(two && both ? both : one);
+  if (/шпаг/.test(n)) return pick('Шпага (гранная)');
+  if (/шотел/.test(n)) return pick('Шотель');
+  if (/меч|клинок/.test(n)) return pick('Меч', 'Двуручный меч');
+  if (/топор/.test(n)) return pick('Топор', 'Двурурчный топор');
+  if (/молот/.test(n)) return pick('Боевой молот', 'Двуручный боевой молот');
+  if (/булав|крозиус/.test(n)) return pick('Булава');
+  if (/копь|коп[её]/.test(n)) return pick('Копье');
+  if (/нож/.test(n)) return pick('Нож');
+  if (/кнут/.test(n)) return pick('Кнут');
+  if (/когт/.test(n)) return pick('Когти');
+  if (/перчатк|кулак/.test(n)) return pick('Латная перчатка');
+  if (/дубинк/.test(n)) return pick('Дубинка');
+  if (/посох/.test(n)) return pick('Посох');
+  return null;
+}
