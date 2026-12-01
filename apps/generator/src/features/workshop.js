@@ -9,7 +9,7 @@
   const U = window.KadatUI;
   const esc = U.escape;
   const KEY = 'kadat.workshop.v1';
-  const state = { query: '', baseId: null, pattern: '', quality: 'Обычное', mods: [], name: '', saved: [] };
+  const state = { query: '', baseId: null, pattern: '', quality: 'Обычное', underbarrel: '', mods: [], name: '', saved: [] };
   const refs = {};
 
   function load() {
@@ -104,7 +104,13 @@
               `<label class="check-row"><input type="checkbox" data-ws-mod="${esc(a.name)}"${state.mods.includes(a.name) ? ' checked' : ''}><span><strong>${esc(a.name)}</strong> <small>${esc(a.group ?? '')}${a.rarity !== null ? ` · редкость ${a.rarity}` : ''}${a.mass && a.mass !== '-' ? ` · ${esc(a.mass)} кг` : ''}</small><br><small class="muted">${esc(a.effect)}</small></span></label>`,
           )
           .join('') || '<p class="muted">Подходящих дополнений нет.</p>'
-      }</fieldset>`
+      }</fieldset>${
+        state.mods.includes('Подствольный гранатомёт')
+          ? `<label>Граната подствольного гранатомёта<select id="ws-underbarrel"><option value="">— не заряжен —</option>${W.underbarrelGrenades()
+              .map((g) => `<option value="${esc(g.id)}"${g.id === state.underbarrel ? ' selected' : ''}>${esc(g.name)}</option>`)
+              .join('')}</select></label>`
+          : ''
+      }`
           : ''
       }`;
     refs.summary.innerHTML = built
@@ -156,6 +162,7 @@
     section.addEventListener('change', (e) => {
       if (e.target.id === 'ws-pattern') state.pattern = e.target.value;
       else if (e.target.id === 'ws-quality') state.quality = e.target.value;
+      else if (e.target.id === 'ws-underbarrel') state.underbarrel = e.target.value;
       else if (e.target.dataset.wsMod) {
         const name = e.target.dataset.wsMod;
         state.mods = e.target.checked
@@ -171,6 +178,7 @@
         state.baseId = b.dataset.wsBase;
         state.pattern = '';
         state.quality = 'Обычное';
+        state.underbarrel = '';
         state.mods = [];
         state.name = '';
       } else if (b.id === 'ws-save') {
@@ -181,6 +189,9 @@
           mods: [...state.mods],
           ...(state.pattern ? { pattern: state.pattern } : {}),
           ...(state.quality !== 'Обычное' ? { quality: state.quality } : {}),
+          ...(state.underbarrel && state.mods.includes('Подствольный гранатомёт')
+            ? { underbarrel: state.underbarrel }
+            : {}),
         });
         persist();
         U.announce('Оружие сохранено в оружейную');
@@ -195,6 +206,7 @@
           mods: s.mods,
           pattern: s.pattern ?? '',
           quality: s.quality ?? 'Обычное',
+          underbarrel: s.underbarrel ?? '',
           name: s.name,
           query: W.weaponById(s.ref)?.name ?? '',
         });
@@ -220,5 +232,6 @@
       mods: [...s.mods],
       ...(s.pattern ? { pattern: s.pattern } : {}),
       ...(s.quality ? { quality: s.quality } : {}),
+      ...(s.underbarrel ? { underbarrel: s.underbarrel } : {}),
     }));
 })();

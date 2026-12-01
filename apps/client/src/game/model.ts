@@ -22,7 +22,7 @@ import {
 } from './geometry';
 import { currentSkr, type CharacterDocument } from './character';
 import { characterFromProfile } from './character-file';
-import { weaponById, withAmmo, workshop } from './arsenal';
+import { underbarrelLauncher, weaponById, withAmmo, workshop } from './arsenal';
 import {
   powerModes,
   type CombatEffect,
@@ -57,6 +57,8 @@ export interface BattleWeapon {
   combat: readonly CombatEffect[];
   /** Power modes chosen with the attack (ruling 197); empty — none. */
   powerModes: readonly PowerMode[];
+  /** An underbarrel weapon mounted on this weapon (ruling 197): in hand with it, not alone. */
+  mountedOn?: WeaponId;
 }
 /** Participants in initiative-independent order (the order they were added). */
 export const actorIds = (b: Battle): ActorId[] => Object.keys(b.roster);
@@ -70,7 +72,7 @@ export const maxWounds = (b: Battle, id: ActorId) => combatant(b, id).character.
 export const skrOf = (b: Battle, id: ActorId) => currentSkr(combatant(b, id).character);
 export function battleWeapons(b: Battle, owner?: ActorId): BattleWeapon[] {
   const all = actorIds(b).flatMap((id) =>
-    combatant(b, id).character.weapons.map((w, i) => {
+    combatant(b, id).character.weapons.flatMap((w, i) => {
       // A launcher takes damage, ББ and properties from its ammunition (ruling 167).
       const loaded = w.ref ? (withAmmo(weaponById(w.ref), w.ammo) ?? null) : null;
       // Workshop (ruling 194): the pattern and attachments change the profile.
@@ -81,7 +83,7 @@ export function battleWeapons(b: Battle, owner?: ActorId): BattleWeapon[] {
       const arsenal = built?.weapon ?? loaded;
       const ammoName = w.ammo && arsenal && w.ammo !== w.ref ? weaponById(w.ammo)?.name : undefined;
       const weaponId = `${id}:${i}`;
-      return {
+      const entry = {
         id: weaponId,
         // Ruling 114: a weapon taken by «Разоружение» belongs to the taker till the fight ends.
         owner: b.taken?.[weaponId] ?? id,
@@ -96,6 +98,29 @@ export function battleWeapons(b: Battle, owner?: ActorId): BattleWeapon[] {
         combat: built?.combat ?? [],
         powerModes: loaded ? powerModes(loaded, w.mods ?? []) : [],
       };
+      // «Подствольный гранатомёт» (ruling 197): a second weapon fired from the same hands.
+      const ub =
+        w.mods?.includes('Подствольный гранатомёт') && w.underbarrel
+          ? underbarrelLauncher(w.underbarrel)
+          : null;
+      if (!ub) return [entry];
+      const ubId = `${weaponId}:ub`;
+      return [
+        entry,
+        {
+          id: ubId,
+          owner: entry.owner,
+          name: `${w.name} — подствольный гранатомёт (${weaponById(w.underbarrel!)?.name ?? '?'})`,
+          arsenal: ub,
+          capacity: 1,
+          sling: false,
+          count: 1,
+          spares: null,
+          combat: [],
+          powerModes: [],
+          mountedOn: weaponId,
+        },
+      ];
     }),
   );
   return owner === undefined ? all : all.filter((w) => w.owner === owner);

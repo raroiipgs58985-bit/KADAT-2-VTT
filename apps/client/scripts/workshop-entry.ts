@@ -1,6 +1,6 @@
 // Bundle entry for the character generator's weapon workshop (ruling 194): the Arsenal and the
 // workshop rules as one plain script, `window.KadatWorkshop` (apps/generator is not built).
-import { arsenal, searchArsenal, weaponById } from '../src/game/arsenal';
+import { arsenal, searchArsenal, underbarrelGrenades, weaponById } from '../src/game/arsenal';
 import { weaponProblem } from '../src/game/combatants';
 import {
   attachmentsFor,
@@ -20,6 +20,8 @@ const usable = arsenal.weapons.filter((w) => !weaponProblem(w));
   attachmentsFor: (w: Parameters<typeof attachmentsFor>[1]) => attachmentsFor(arsenal, w),
   patternsFor: (w: Parameters<typeof patternsFor>[1]) => patternsFor(arsenal, w),
   patternId,
+  // «Подствольный гранатомёт» (ruling 197): the grenades it fires.
+  underbarrelGrenades: () => underbarrelGrenades().map((g) => ({ id: g.id, name: g.name })),
   qualities: QUALITIES,
   qualityRarity,
   build: (

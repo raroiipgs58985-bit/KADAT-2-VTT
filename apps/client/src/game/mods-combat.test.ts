@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import { createBattle, weaponOf } from './model';
+import { emptyCharacter } from './character';
+import { matchWeaponByName } from './arsenal';
+import {
+  attack,
+  bioResonance,
+  flechettesLeft,
+  getEngine,
+  startCombat,
+  takeWeapon,
+  weaponInHand,
+  weaponState,
+} from './engine';
+import { fixedDice } from './dice';
+
+// Ruling 197: the workshop attachments that act in a fight.
+const duel = (weapon: string, mods: string[], distance = 1) => {
+  const w = matchWeaponByName(weapon)!;
+  const b = createBattle([
+    {
+      character: { ...emptyCharacter('s', 'Боец'), weapons: [{ name: w.name, ref: w.id, mods }] },
+      side: 'a',
+      at: { x: 5.5, y: 10.5 },
+      id: 's',
+    },
+    {
+      character: emptyCharacter('t', 'Цель'),
+      side: 'b',
+      at: { x: 5.5 + distance, y: 10.5 },
+      id: 't',
+    },
+  ]);
+  if (!weaponInHand(b, 's:0')) takeWeapon(b, { id: 'take', actor: 's', weapon: 's:0' });
+  startCombat(b, fixedDice('10:9,10:2'));
+  return b;
+};
+const blow = {
+  id: 'blow',
+  actor: 's',
+  target: 't',
+  weapon: 's:0',
+  targetActivity: 'REST' as const,
+  defense: 'DECLINE' as const,
+};
+
+describe('workshop attachments in a fight (ruling 197)', () => {
+  it('«Зубья-флешеты»: fired with the blow, twice a fight', () => {
+    const b = duel('Цепной меч', ['Зубья-флешеты']);
+    expect(flechettesLeft(b, getEngine(b), 's:0')).toBe(2);
+    attack(b, { ...blow, flechettes: true }, { roll: (s: number) => (s === 100 ? 90 : 3) });
+    expect(flechettesLeft(b, getEngine(b), 's:0')).toBe(1);
+    expect(JSON.stringify(b.log.at(-1))).toContain('flechettes');
+  });
+  it('«Аварийные клапаны»: an overheat is vented and the coolant goes out (no one within 5 m)', () => {
+    const b = duel('Лаз-мушкет', ['Аварийные клапаны'], 8);
+    attack(b, blow, { roll: (s: number) => (s === 100 ? 95 : 3) });
+    expect(getEngine(b).overheated?.['s:0']).toBeUndefined();
+    expect(getEngine(b).ventsUsed?.['s:0']).toBe(1);
+    expect(JSON.stringify(b.log.at(-1))).toContain('"vent"');
+  });
+  it('«Био-Резонатор» held within 5 m gives organics −10 to the dodge', () => {
+    const b = duel('Вибро-меч', ['Био-Резонатор']);
+    expect(bioResonance(b, getEngine(b), 't')).toBe(true);
+  });
+  it('«Подствольный гранатомёт»: a second weapon in the same hands, a grenade of 50 m', () => {
+    const w = matchWeaponByName('Лазган')!;
+    const b = createBattle([
+      {
+        character: {
+          ...emptyCharacter('s', 'Стрелок'),
+          weapons: [
+            {
+              name: w.name,
+              ref: w.id,
+              mods: ['Подствольный гранатомёт'],
+              underbarrel: 'Взрывчатка:Дым',
+            },
+          ],
+        },
+        side: 'a',
+        at: { x: 5.5, y: 10.5 },
+        id: 's',
+      },
+      { character: emptyCharacter('t', 'Цель'), side: 'b', at: { x: 25.5, y: 10.5 }, id: 't' },
+    ]);
+    if (!weaponInHand(b, 's:0')) takeWeapon(b, { id: 'take', actor: 's', weapon: 's:0' });
+    startCombat(b, fixedDice('10:9,10:2'));
+    const ub = weaponOf(b, 's:0:ub')!;
+    expect(ub.mountedOn).toBe('s:0');
+    expect(ub.arsenal!.range.meters).toBe(50);
+    expect(weaponInHand(b, 's:0:ub')).toBe(true);
+    attack(b, { ...blow, weapon: 's:0:ub' }, { roll: (s: number) => (s === 100 ? 45 : 3) });
+    expect(weaponState(b, 's:0:ub').rounds).toBe(0);
+    expect(weaponState(b, 's:0').rounds).toBe(60);
+  });
+});

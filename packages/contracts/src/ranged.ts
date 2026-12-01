@@ -36,6 +36,8 @@ export interface RangedAttackRequest extends ActionRequest {
   readonly overheatFrom?: number;
   /** «Символ Святости» (ruling 194): a jam on this shot does not happen. */
   readonly ignoreMalfunction?: boolean;
+  /** «Аварийные клапаны» (ruling 197): an overheat on this shot is vented, the shot fires. */
+  readonly ignoreOverheat?: boolean;
   /** The weapon stands on a support by its mount («Лафет», ruling 194). */
   readonly mounted?: boolean;
   /** Charges spent per shot in a power mode (ruling 197); absent — 1. */
@@ -105,6 +107,8 @@ export interface RangedAttackResult {
   readonly malfunction: boolean;
   /** A jam that `ignoreMalfunction` cancelled. */
   readonly malfunctionIgnored?: boolean;
+  /** An overheat that `ignoreOverheat` vented. */
+  readonly overheatIgnored?: boolean;
   /** «Перегрев»: no shot, no ammo spent; the hand takes the weapon's damage (ruling 137). */
   readonly overheated?: boolean;
   readonly jammed: boolean;

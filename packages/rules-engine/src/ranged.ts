@@ -358,8 +358,9 @@ export function resolveRangedAttack(
   );
   // Default 96+; «Надежное» 100, «Ненадежное» 81+ (ruling 69).
   // «Перегрев» (ruling 137): on 91+ (talent: 99+) the weapon does not fire at all.
-  const overheated =
+  const overheatRolled =
     hasTrait(prepared.traits, 'Перегрев') && check.result.rawRoll >= (request.overheatFrom ?? 91);
+  const overheated = overheatRolled && !request.ignoreOverheat;
   const jamRolled = !overheated && isMalfunction(prepared.traits, check.result.rawRoll);
   const malfunction = jamRolled && !request.ignoreMalfunction;
   // «Шквал лазогня»: +1 degree for burst hits, only on a success (ruling 127).
@@ -486,6 +487,7 @@ export function resolveRangedAttack(
     ammoSpent,
     malfunction,
     ...(jamRolled && !malfunction ? { malfunctionIgnored: true } : {}),
+    ...(overheatRolled && !overheated ? { overheatIgnored: true } : {}),
     ...(overheated ? { overheated } : {}),
     jammed: nextWeapon.jammed,
     hitsGenerated,

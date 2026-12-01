@@ -30,6 +30,14 @@ export type CombatEffect =
   | { readonly kind: 'braced' }
   /** Shooting at a target in melee with others: no −20 («Прицел следопыт», ruling 197). */
   | { readonly kind: 'ignore-engaged' }
+  /** «Зубья-флешеты»: in an attack or a parry, 2к10 Р ББ 2 «Бритвенно острое», no avoidance. */
+  | { readonly kind: 'flechettes'; readonly uses: number }
+  /** «Био-Резонатор»: −10 to ВН and ЛВ tests of organics within 5 m; «Деструктор (1)» on them. */
+  | { readonly kind: 'bio-resonator' }
+  /** «Резонатор»: after an aim, hits ignore the target's ОБ (not implants), «Деструктор (2)». */
+  | { readonly kind: 'resonator' }
+  /** «Аварийные клапаны»: an overheat is vented (charges a fight): ½ damage in a 30°/5 m cone. */
+  | { readonly kind: 'vents'; readonly charges: number }
   /** A stock folded and unfolded for the Free Action; folded — this to НС. */
   | { readonly kind: 'folding-stock'; readonly folded: number }
   /** ОБ added to the arm holding the weapon against called attacks («Гарда», ruling 197). */
@@ -122,8 +130,11 @@ export const ATTACHMENT_RULES: Readonly<Record<string, ModRule>> = {
   },
   'Аварийные клапаны': {
     fits: (w) => isRanged(w) && (has(w, 'Перегрев') || ['Плазма', 'Лаз'].includes(w.sheet)),
-    ops: [],
-    open: 'как клапаны снимают перегрев в бою',
+    // Срабатывают сами при перегреве; сброс — всем в конусе, с уклонением (решение 197).
+    ops: [
+      c({ kind: 'vents', charges: 3 }),
+      n('После трёх срабатываний баллоны перезаряжают (р1).'),
+    ],
   },
   Глушитель: {
     fits: (w) => isRanged(w) && (w.sheet === 'Стаб и РПУ' || w.sheet === 'Болт'),
@@ -288,7 +299,12 @@ export const ATTACHMENT_RULES: Readonly<Record<string, ModRule>> = {
       n('Дальномер, запись до 24 ч; из ОС вне укрытия видны только руки.'),
     ],
   },
-  'Подствольный гранатомёт': { fits: cls('ОС'), ops: [], open: 'второй профиль оружия' },
+  // Часть оружия (решения 195, 197): второе оружие в списке, в руках вместе с основным;
+  // граната выбирается в мастерской.
+  'Подствольный гранатомёт': {
+    fits: cls('ОС'),
+    ops: [n('50 м, 1/-/-, маг 1, перезарядка 1 ОД, «Навесное»; урон и свойства — от гранаты.')],
+  },
   'Подствольный одиночный выстрел': { fits: cls('П'), ops: [], open: 'второй профиль оружия' },
   'Подствольное оружие': { fits: cls('ОС'), ops: [], open: 'второй профиль оружия' },
   'Сошки или тренога': {
@@ -340,7 +356,11 @@ export const ATTACHMENT_RULES: Readonly<Record<string, ModRule>> = {
       c({ kind: 'parry', value: -5 }),
     ],
   },
-  'Зубья-флешеты': { fits: (w) => melee(w) && has(w, 'Цепное'), ops: [], open: 'активация зубьев' },
+  // 2 раза за бой (решение 197).
+  'Зубья-флешеты': {
+    fits: (w) => melee(w) && has(w, 'Цепное'),
+    ops: [c({ kind: 'flechettes', uses: 2 })],
+  },
   'Бункер зубьев': {
     fits: (w) => melee(w) && has(w, 'Цепное'),
     ops: [n('За СД заменяет потерянные зубья, 5 раз.')],
@@ -382,8 +402,16 @@ export const ATTACHMENT_RULES: Readonly<Record<string, ModRule>> = {
     fits: (w) => melee(w) && groupIs(w, 'Вибро'),
     ops: [{ op: 'pen', mul: 2 }, n('Энергорасход на удар ×5.')],
   },
-  'Био-Резонатор': { fits: (w) => melee(w) && groupIs(w, 'Вибро'), ops: [], open: 'резонатор' },
-  Резонатор: { fits: (w) => melee(w) && groupIs(w, 'Вибро'), ops: [], open: 'резонатор' },
+  // Действует постоянно, пока оружие в руках (решение 197).
+  'Био-Резонатор': {
+    fits: (w) => melee(w) && groupIs(w, 'Вибро'),
+    ops: [c({ kind: 'bio-resonator' }), n('Расход энергии на атаку ×3.')],
+  },
+  // После прицеливания этим оружием (решение 197).
+  Резонатор: {
+    fits: (w) => melee(w) && groupIs(w, 'Вибро'),
+    ops: [c({ kind: 'resonator' }), n('Расход энергии на атаку ×5.')],
+  },
 };
 
 /** The rule of an attachment; unknown ones fit nothing. */

@@ -62,6 +62,8 @@ export interface CharacterDocument {
     readonly mods?: readonly string[];
     /** The weapon pattern (ruling 183/194): `sheet:name` of the Arsenal pattern. */
     readonly pattern?: string;
+    /** Grenade loaded in the «Подствольный гранатомёт» (ruling 197): its Arsenal ID. */
+    readonly underbarrel?: string;
     /** «Качество предметов» (ruling 196); absent — «Обычное». */
     readonly quality?: 'Низкое' | 'Обычное' | 'Хорошее' | 'Лучшее';
   }[];
@@ -192,6 +194,7 @@ export function characterProblems(c: CharacterDocument): string[] {
             w.mods.every((m: unknown) => text(m, L.maxItemText)))
         ) ||
         !(w.pattern === undefined || text(w.pattern, L.maxItemText)) ||
+        !(w.underbarrel === undefined || text(w.underbarrel, L.maxItemText)) ||
         !(
           w.quality === undefined || ['Низкое', 'Обычное', 'Хорошее', 'Лучшее'].includes(w.quality)
         ),

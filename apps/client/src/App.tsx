@@ -182,6 +182,7 @@ function attackCommandFrom(
       const m = modeFor(poweredWeapon(battle, form.weapon, form.power), form.mode);
       return m ? { mode: m } : {};
     })(),
+    ...(form.flechettes ? { flechettes: true } : {}),
     ...(form.power && weaponOf(battle, form.weapon)?.powerModes.some((p) => p.name === form.power)
       ? { power: form.power }
       : {}),

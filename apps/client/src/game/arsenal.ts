@@ -96,6 +96,25 @@ export function withAmmo(
   return loaded;
 }
 const LOADED = new WeakSet<ArsenalWeapon>();
+/** The grenades an underbarrel launcher fires: those of a 40 mm launcher (ruling 197). */
+export const underbarrelGrenades = () =>
+  arsenal.weapons.filter((x) => x.sheet === 'Взрывчатка' && x.weaponClass === 'Метательное');
+/**
+ * «Подствольный гранатомёт» (ruling 197): the Arsenal's «Подствольный гранатомёт (40 мм)»
+ * loaded with a grenade of «Взрывчатка» (damage and properties from the grenade).
+ */
+export function underbarrelLauncher(grenadeId: string): ArsenalWeapon | undefined {
+  // The Arsenal's own record of the underbarrel launcher («Стаб и РПУ», «Гранатомёты»).
+  const record = weaponById('Стаб и РПУ:Подствольный гранатомёт (40 мм)');
+  // The attachment's text gives 50 m (the weapon record says 80 m): the attachment counts.
+  const launcher = record && {
+    ...record,
+    range: { meters: 50, text: '50 (дополнение)', formula: false },
+  };
+  return launcher && ammoOptions(launcher).some((g) => g.id === grenadeId)
+    ? withAmmo(launcher, grenadeId)
+    : undefined;
+}
 /** A launcher loaded with its ammunition by `withAmmo` (ruling 167). */
 export const isLoadedLauncher = (w: ArsenalWeapon) => LOADED.has(w);
 export const armourById = (id: string): ArsenalArmour | undefined =>

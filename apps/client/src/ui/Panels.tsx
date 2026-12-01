@@ -18,6 +18,8 @@ import {
   barricadeShield,
   stockFolded,
   poweredWeapon,
+  flechettesLeft,
+  getEngine,
   pickUpCost,
   readyCost,
   reloadCost,
@@ -470,6 +472,8 @@ export interface AttackForm {
   weapon: WeaponId;
   mode: FireMode;
   shots: number;
+  /** «Зубья-флешеты» fired with this blow (ruling 197). */
+  flechettes?: boolean | undefined;
   /** Power mode of the weapon (ruling 197); absent or empty — the base one. */
   power?: string | undefined;
   /** «Избирательная атака» (2 ОД): chosen location, or none for an ordinary attack. */
@@ -593,6 +597,17 @@ export function AttackPanel(props: {
           ))}
         </select>
       </label>
+      {weapon && flechettesLeft(props.battle, getEngine(props.battle), weapon.id) > 0 && (
+        <label className="check-row">
+          <input
+            type="checkbox"
+            checked={!!form.flechettes}
+            onChange={(e) => set({ flechettes: e.target.checked || undefined })}
+          />
+          Зубья-флешеты (осталось {flechettesLeft(props.battle, getEngine(props.battle), weapon.id)}
+          )
+        </label>
+      )}
       {weapon && weapon.powerModes.length > 0 && (
         <label>
           Режим мощности
@@ -1059,8 +1074,9 @@ export function ActionsPanel(props: {
   /** «Стабилизировать» an ally in agony next to the actor (ruling 160). */
   onStabilize?: (target: ActorId, medKit: boolean, modifier?: number) => void;
 }) {
+  // Underbarrel launchers go in and out of the hands with their weapon (ruling 197).
   const all = battleWeapons(props.battle, props.actor).filter(
-    (w) => w.arsenal && !weaponProblem(w.arsenal),
+    (w) => w.arsenal && !weaponProblem(w.arsenal) && !w.mountedOn,
   );
   const ranged = battleWeapons(props.battle, props.actor).filter(
     (w) => w.arsenal && !weaponProblem(w.arsenal) && weaponKind(w.arsenal) === 'ranged',

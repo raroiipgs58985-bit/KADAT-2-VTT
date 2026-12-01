@@ -99,6 +99,7 @@ import {
   suppressionEventFromRanged,
   suppressionTrigger,
   rollDie,
+  firstHitLocation,
   strengthRequirement,
 } from '@kadat/rules-engine';
 import {
@@ -267,6 +268,12 @@ export interface EngineState {
   /** Smoke clouds (ruling 146): −20 to НС in, from or through them. */
   smokes?: { id: string; x: number; y: number; r: number; untilRound: number }[];
   /** «ЭМИ (Х)» fields (ruling 186): centre, radius, the к10 roll and the round it was made. */
+  /** «Зубья-флешеты» used this fight, by weapon (ruling 197). */
+  flechettesUsed?: Record<WeaponId, number>;
+  /** «Резонатор» (ruling 197): the attack whose hits ignore the target's ОБ. */
+  armourIgnored?: string;
+  /** Charges of «Аварийные клапаны» spent this fight, by weapon (ruling 197). */
+  ventsUsed?: Record<WeaponId, number>;
   /** Folded stocks («Складной приклад», ruling 197). */
   folded?: Record<WeaponId, true>;
   /** Weapons whose «Символ Святости» already cancelled the fight's first jam (ruling 194). */
@@ -311,6 +318,8 @@ export interface EngineState {
 export interface AttackCommand {
   id: string;
   actor: ActorId;
+  /** «Зубья-флешеты» fired with this blow (ruling 197). */
+  flechettes?: boolean;
   /** Power mode of the weapon for this attack (ruling 197): its name; absent — the base one. */
   power?: string;
   /** Shot from overwatch at the triggering enemy (rulings 177–178): the reaction, no ОД. */
@@ -513,6 +522,19 @@ function context(combat: CombatActionState, id: string, target?: string): Resolu
   };
 }
 function sync(b: Battle, state: EngineState) {
+  // Underbarrel launchers are ready exactly when their weapon is in hand (ruling 197).
+  for (const w of Object.values(state.wounds.combat.weapons))
+    if (w.id.endsWith(':ub')) {
+      const held = weaponInHandState(state, w.id);
+      if (w.readied !== held)
+        state.wounds = {
+          ...state.wounds,
+          combat: {
+            ...state.wounds.combat,
+            weapons: { ...state.wounds.combat.weapons, [w.id]: { ...w, readied: held } },
+          },
+        };
+    }
   // Ruling 83: wounds never show below 0 (at 0 the character is in Agony).
   for (const id of actorIds(b))
     b.hp[id] = Math.max(0, maxWounds(b, id) - state.wounds.actors[id]!.damageTaken);
@@ -639,6 +661,9 @@ function zoneArmour(
             .flatMap((w) => w.combat.flatMap((e) => (e.kind === 'hand-guard' ? [e.ob] : []))),
         )
       : 0;
+  // «Резонатор» (ruling 197): the target's ОБ is ignored (implant armour is not tracked).
+  if (state.armourIgnored && command.id.startsWith(state.armourIgnored))
+    return { key, ob: 0, base, loss, zone, shield: 0 };
   return { key, ob: Math.max(0, base - loss) + shield + guard, base, loss, zone, shield };
 }
 /** ОБ by zones from the shields in the character's hands (ruling 180), the best per zone. */
@@ -1012,10 +1037,19 @@ function reactionContext(
     emiLevelFor(b, state, command.target) >= 1
       ? [{ id: `${command.id}:emi-armour`, value: -20, reason: 'ЭМИ: силовая броня' }]
       : [];
+  // «Био-Резонатор» (ruling 197): an organic within 5 m of one held — −10 to ЛВ (the dodge).
+  const bio =
+    skillName === 'Уклонение' &&
+    b.positions[command.target] &&
+    machineTrait(b, command.target) === null &&
+    bioResonance(b, state, command.target)
+      ? [{ id: `${command.id}:bio-resonator`, value: -10, reason: 'Био-резонатор рядом' }]
+      : [];
   const mods = [
     { id: `${command.id}:skill:${skillName}`, value, reason: gm.id },
     ...strengthBonus,
     ...emiArmour,
+    ...bio,
     ...extra,
   ].filter((m) => m.value !== 0);
   return {
@@ -3359,6 +3393,16 @@ function machineEmi(
     };
   }
 }
+/** A «Био-Резонатор» in someone's hands within 5 m of the character (ruling 197). */
+export function bioResonance(b: Battle, state: EngineState, actor: ActorId): boolean {
+  const p = posOf(b, actor);
+  return battleWeapons(b).some((w) => {
+    if (!w.combat.some((e) => e.kind === 'bio-resonator')) return false;
+    if (!weaponInHandState(state, w.id) || !b.positions[w.owner]) return false;
+    const q = posOf(b, w.owner);
+    return Math.hypot(p.x - q.x, p.y - q.y) <= 5 + 1e-9;
+  });
+}
 /** The character wears power armour (an Arsenal item of the «Силовая броня» sheet). */
 export function powerArmoured(b: Battle, actor: ActorId): boolean {
   return combatant(b, actor).character.armourItems.some(
@@ -3541,12 +3585,19 @@ function zoneDodge(
   state: EngineState,
   command: AttackCommand,
   id: ActorId,
-  kind: 'spray' | 'blast' | 'arc',
+  kind: 'spray' | 'blast' | 'arc' | 'vent',
   rng: DiceSource,
   logs: unknown[],
 ) {
   const name = actorName(b, id);
-  const label = kind === 'spray' ? '«Спрей»' : kind === 'arc' ? '«Дуга»' : '«Взрыв»';
+  const label =
+    kind === 'spray'
+      ? '«Спрей»'
+      : kind === 'arc'
+        ? '«Дуга»'
+        : kind === 'vent'
+          ? 'Сброс хладагента'
+          : '«Взрыв»';
   if (state.partial?.[id]?.zone === 'torso') return false; // no dodging (ruling 161)
   const canLeave =
     ask(command, {
@@ -3575,16 +3626,29 @@ function zoneDodge(
       finalSuper: c.characteristics.ЛВ.super,
       context: {
         ...context(state.wounds.combat, id, command.actor),
-        modifiers: bonus
-          ? [
-              {
-                id: `${command.id}:${kind}-dodge:${id}`,
-                value: bonus,
-                source: src,
-                provenance: { source: src, reason: skill ? 'навык' : 'штраф ведущего' },
-              },
-            ]
-          : [],
+        modifiers: [
+          ...(bonus
+            ? [
+                {
+                  id: `${command.id}:${kind}-dodge:${id}`,
+                  value: bonus,
+                  source: src,
+                  provenance: { source: src, reason: skill ? 'навык' : 'штраф ведущего' },
+                },
+              ]
+            : []),
+          // «Био-Резонатор» (ruling 197): an organic within 5 m of one held — −10 to ЛВ.
+          ...(machineTrait(b, id) === null && bioResonance(b, state, id)
+            ? [
+                {
+                  id: `${command.id}:${kind}-bio:${id}`,
+                  value: -10,
+                  source: src,
+                  provenance: { source: src, reason: 'Био-резонатор рядом' },
+                },
+              ]
+            : []),
+        ],
       },
     },
     rng,
@@ -4387,6 +4451,8 @@ function resolveAttack(
   const spareJam =
     effects.some((e) => e.kind === 'first-jam-ignored') && !state.jamSpared?.[command.weapon];
   const mounted = effects.some((e) => e.kind === 'braced');
+  const vents = effects.find((e) => e.kind === 'vents');
+  const ventReady = !!vents && (state.ventsUsed?.[command.weapon] ?? 0) < vents.charges;
   // «Огненный натиск»: the long burst is tested with НС+0 — the mode penalty is cancelled.
   if (command.fireCharge) {
     const template = state.wounds.combat.weapons[command.weapon]!.template.profile;
@@ -4530,6 +4596,24 @@ function resolveAttack(
   const lasExpert =
     kind === 'ranged' && family === 'las' && attackerTalentsCanon.includes('Знаток Лаз-оружия');
   let lasPenalty = 0;
+  // «Био-Резонатор» (ruling 197): «Деструктор (1)» against organic targets (not «Машина»);
+  // «Резонатор»: after an aim, «Деструктор (2)» and the target's ОБ ignored.
+  if (kind === 'melee') {
+    const organic = machineTrait(b, command.target) === null;
+    const aimed = !!state.wounds.combat.actors[command.actor]?.aim;
+    const resonance = selected.combat.some((e) => e.kind === 'resonator') && aimed;
+    const bio = selected.combat.some((e) => e.kind === 'bio-resonator') && organic;
+    const rating = resonance ? 2 : bio ? 1 : 0;
+    if (rating) {
+      const i = traits.findIndex((t) => t.name === 'Деструктор');
+      if (i < 0) traits.push({ name: 'Деструктор', value: rating });
+      else if ((traits[i]!.value ?? 0) < rating) traits[i] = { name: 'Деструктор', value: rating };
+    }
+    if (resonance) {
+      state.armourIgnored = command.id;
+      logs.push({ type: 'resonator', weapon: selected.name });
+    }
+  }
   const info = {
     kind,
     traits,
@@ -4550,6 +4634,8 @@ function resolveAttack(
   let spray: unknown = null;
   let thrown: unknown = null;
   let launcherSmoke: unknown = null;
+  let ventHits: unknown = null;
+  let flechetteShots: unknown[] | null = null;
   let blasts: unknown = null;
   let stunned: unknown = null;
   // «Перегрев»: the weapon cools down — no shots this round and the next (ruling 137).
@@ -4640,6 +4726,7 @@ function resolveAttack(
             : {}),
           distance,
           ...(spareJam ? { ignoreMalfunction: true } : {}),
+          ...(ventReady ? { ignoreOverheat: true } : {}),
           ...(mounted ? { mounted: true } : {}),
           dodgeable: true,
           ...(defense === 'DODGE'
@@ -4695,6 +4782,8 @@ function resolveAttack(
     logs.push(resolved.projectionLog, ...resolved.resolution.logs);
     const result = resolved.resolution.result;
     if (result.malfunctionIgnored) state.jamSpared = { ...state.jamSpared, [command.weapon]: true };
+    if (result.overheatIgnored)
+      ventHits = ventCone(b, state, command, { ...info, degrees: 0 }, rng, logs);
     attack = result;
     degrees = result.check.totalDegrees;
     const blastX = traits.find((t) => t.name === 'Взрыв')?.value;
@@ -4871,6 +4960,7 @@ function resolveAttack(
         ? null
         : !!runMelee('DECLINE', peekSource).resolution.result.targets[0]?.hit;
     const defense = askDefense(trial ?? false, targetParries());
+    let finalDefense = defense;
     let resolved = runMelee(defense, command.defense ? rng : realSource);
     // Rerolls of a failed melee attack (ruling 128): «Мастер клинков» once a round,
     // «Мастер Цепного оружия» with a «Цепное» weapon when the roll is 70+.
@@ -4907,6 +4997,7 @@ function resolveAttack(
       };
       const hit2 = !!runMelee('DECLINE', peek2).resolution.result.targets[0]?.hit;
       const defense2 = askDefense(hit2, targetParries(), 'reaction:reroll');
+      finalDefense = defense2;
       let reused = false;
       resolved = runMelee(defense2, {
         roll(sides) {
@@ -4921,6 +5012,38 @@ function resolveAttack(
     state.wounds = resolved.state;
     logs.push(resolved.projectionLog, ...resolved.resolution.logs);
     const target = resolved.resolution.result.targets[0]!;
+    // «Зубья-флешеты» (ruling 197): fired with the blow, or with the target's parry.
+    if (command.flechettes) {
+      if (!flechettesLeft(b, state, command.weapon))
+        throw new Error('Зубья-флешеты: запас на бой исчерпан (2 раза)');
+      flechetteShots = [flechetteHit(b, state, command, command.actor, command.target, rng, logs)];
+    }
+    const parryWeapon = state.wounds.combat.melee?.actors[command.target]?.weaponId;
+    if (
+      finalDefense === 'PARRY' &&
+      parryWeapon &&
+      flechettesLeft(b, state, parryWeapon) &&
+      ask(command, {
+        key: 'flechettes-parry',
+        text: `${actorName(b, command.target)}: выпустить зубья-флешеты при парировании? (осталось ${flechettesLeft(b, state, parryWeapon)})`,
+        options: [
+          { label: 'Да', value: 1 },
+          { label: 'Нет', value: 0 },
+        ],
+      }) === 1
+    )
+      flechetteShots = [
+        ...(flechetteShots ?? []),
+        flechetteHit(
+          b,
+          state,
+          { ...command, weapon: parryWeapon },
+          command.target,
+          command.actor,
+          rng,
+          logs,
+        ),
+      ];
     // «Неистовый натиск» (ruling 157): a successful reckless attack opens one extra attack;
     // the extra attack returns the turn's ОД and spends the reaction.
     if (furiousTurn) {
@@ -5019,6 +5142,7 @@ function resolveAttack(
   if (fistsRestore) restoreFists(state, command.actor, fistsRestore);
   if (plainRestore) swapBack(state, command.weapon, plainRestore);
   if (powerRestore) swapRangedBack(state, command.weapon, powerRestore);
+  if (state.armourIgnored === command.id) delete state.armourIgnored;
   const damage = hits.map((hit) =>
     resolveHit(
       b,
@@ -5044,6 +5168,8 @@ function resolveAttack(
     ...(thrown ? { thrown } : {}),
     ...(blasts ? { blasts } : {}),
     ...(launcherSmoke ? { smoke: launcherSmoke } : {}),
+    ...(ventHits ? { vent: ventHits } : {}),
+    ...(flechetteShots ? { flechettes: flechetteShots } : {}),
     ...(stunned ? { stunned } : {}),
     ...(hurricane.length
       ? { hurricane: { path: hurricane, target: command.target, at: command.charge! } }
@@ -5231,6 +5357,142 @@ function swapRangedBack(
       weapons: { ...state.wounds.combat.weapons, [weaponId]: { ...w, template } },
     },
   };
+}
+/** «Зубья-флешеты» left on the weapon this fight (ruling 197); 0 — none or spent. */
+export function flechettesLeft(b: Battle, state: EngineState, weapon: WeaponId): number {
+  const e = attackWeapon(b, weapon)?.combat.find((x) => x.kind === 'flechettes');
+  return e ? Math.max(0, e.uses - (state.flechettesUsed?.[weapon] ?? 0)) : 0;
+}
+/** One volley of «Зубья-флешеты»: 2к10 Р ББ 2 «Бритвенно острое», cannot be avoided. */
+function flechetteHit(
+  b: Battle,
+  state: EngineState,
+  command: AttackCommand,
+  from: ActorId,
+  to: ActorId,
+  rng: DiceSource,
+  logs: unknown[],
+) {
+  state.flechettesUsed = {
+    ...state.flechettesUsed,
+    [command.weapon]: (state.flechettesUsed?.[command.weapon] ?? 0) + 1,
+  };
+  const src = { kind: 'attachment', id: 'Дополнения к оружию: Зубья-флешеты' };
+  const location = firstHitLocation(Math.min(99, rollDie(100, rng).value));
+  const p = posOf(b, from),
+    q = posOf(b, to);
+  logs.push({ type: 'flechettes', from, to });
+  return {
+    from,
+    to,
+    ...resolveHit(
+      b,
+      state,
+      { ...command, id: `${command.id}:flechettes:${to}`, actor: from, target: to },
+      {
+        hitId: `${command.id}:flechettes:${to}`,
+        attackId: command.id,
+        attacker: ref(from),
+        target: ref(to),
+        location,
+        profile: { source: src, expression: { count: 2, sides: 10, modifier: 0 } },
+        penetration: { source: src, value: 2 },
+        transformations: [],
+        tags: ['flechettes'],
+        context: context(state.wounds.combat, from, to),
+        provenance: [{ source: src, reason: 'Зубья-флешеты: без избегания' }],
+      },
+      {
+        kind: 'melee',
+        degrees: 0,
+        traits: [{ name: 'Бритвенно острое' }],
+        weaponClass: 'ББ',
+        distance: Math.hypot(p.x - q.x, p.y - q.y),
+        optimalRange: 1,
+        family: 'other',
+      },
+      rng,
+      logs,
+    ),
+  };
+}
+/**
+ * «Аварийные клапаны» (ruling 197): the overheat is vented — one charge; the coolant goes out
+ * along the barrel, a 30° cone 5 m long: everyone inside takes ½ of the weapon's damage (one
+ * roll), a hit location each; dodge allowed.
+ */
+function ventCone(
+  b: Battle,
+  state: EngineState,
+  command: AttackCommand,
+  info: Parameters<typeof resolveHit>[4],
+  rng: DiceSource,
+  logs: unknown[],
+) {
+  state.ventsUsed = {
+    ...state.ventsUsed,
+    [command.weapon]: (state.ventsUsed?.[command.weapon] ?? 0) + 1,
+  };
+  const from = posOf(b, command.actor),
+    at = posOf(b, command.target);
+  const heading = Math.atan2(at.y - from.y, at.x - from.x);
+  const inside = actorIds(b).filter((id) => {
+    if (id === command.actor || state.wounds.actors[id]?.life.status === 'DEAD') return false;
+    const p = posOf(b, id);
+    const d = Math.hypot(p.x - from.x, p.y - from.y);
+    if (d === 0 || d > 5 + 1e-9) return false;
+    let diff = Math.abs(Math.atan2(p.y - from.y, p.x - from.x) - heading);
+    if (diff > Math.PI) diff = 2 * Math.PI - diff;
+    return diff <= Math.PI / 12 + 1e-9 && !sightLine(from, p, sceneGeometry(b)).blocker;
+  });
+  const template = state.wounds.combat.weapons[command.weapon]!.template.profile;
+  setPhase('damage');
+  const roll = damageRoll(
+    damageExpression(b, command.weapon, template),
+    rng,
+    context(state.wounds.combat, command.actor),
+  ).result;
+  setPhase('attack');
+  const src = { kind: 'attachment', id: 'Дополнения к оружию: Аварийные клапаны' };
+  const out: unknown[] = [];
+  for (const id of inside) {
+    const ventCommand = { ...command, id: `${command.id}:vent:${id}`, target: id };
+    if (zoneDodge(b, state, ventCommand, id, 'vent', rng, logs)) {
+      out.push({ actor: id, avoided: true });
+      continue;
+    }
+    const location = firstHitLocation(Math.min(99, rollDie(100, rng).value));
+    const p = posOf(b, id);
+    out.push({
+      actor: id,
+      avoided: false,
+      ...resolveHit(
+        b,
+        state,
+        ventCommand,
+        {
+          hitId: `${command.id}:vent:${id}`,
+          attackId: command.id,
+          attacker: ref(command.actor),
+          target: ref(id),
+          location,
+          profile: template.damage,
+          penetration: template.penetration,
+          transformations: [],
+          tags: ['vent'],
+          context: context(state.wounds.combat, command.actor, id),
+          provenance: [{ source: src, reason: 'Сброс хладагента: ½ урона' }],
+        },
+        { ...info, distance: Math.hypot(p.x - from.x, p.y - from.y) },
+        rng,
+        logs,
+        roll,
+        { halvings: 1, keepPenetration: true, extraTraits: [] },
+      ),
+    });
+  }
+  logs.push({ type: 'vent', targets: inside });
+  return out;
 }
 function swapBack(
   state: EngineState,
@@ -6879,8 +7141,10 @@ export function turnAction(b: Battle, command: TurnActionCommand, source: DiceSo
   }
 }
 
-const weaponInHandState = (state: EngineState, weaponId: WeaponId) => {
+const weaponInHandState = (state: EngineState, weaponId: WeaponId): boolean => {
   const combat = state.wounds.combat;
+  // An underbarrel launcher is in hand with its weapon (ruling 197).
+  if (weaponId.endsWith(':ub')) return weaponInHandState(state, weaponId.slice(0, -3));
   return combat.weapons[weaponId]?.readied ?? combat.melee?.weapons[weaponId]?.held ?? false;
 };
 /** The other usable weapon in the owner's hands besides `weaponId` (two weapons, ruling 105). */
@@ -6890,6 +7154,10 @@ export function otherWeaponInHand(b: Battle, actorId: ActorId, weaponId: WeaponI
     battleWeapons(b, actorId).find(
       (w) =>
         w.id !== weaponId &&
+        // An underbarrel launcher and its weapon are one weapon in the hands (ruling 197).
+        !w.mountedOn &&
+        w.mountedOn !== weaponId &&
+        `${w.id}:ub` !== weaponId &&
         w.arsenal &&
         !weaponProblem(w.arsenal) &&
         weaponInHandState(state, w.id),
