@@ -91,3 +91,52 @@ describe('EMI on technological melee weapons (ruling 189)', () => {
     expect(getEngine(b).wounds.combat.melee!.weapons['kelus-drakar:1']!.template).toEqual(before);
   });
 });
+
+describe('EMI and power armour (ruling 191)', () => {
+  const armoured = async () => {
+    const { arsenal } = await import('./arsenal');
+    const { emptyCharacter } = await import('./character');
+    const suit = arsenal.armour.find((a) => a.name === 'Средний СД')!;
+    const las = arsenal.weapons.find((w) => w.name === 'Хот-шот лазган')!;
+    const b = createBattle([
+      {
+        character: {
+          ...emptyCharacter('p', 'В броне'),
+          movement: { options: [{ label: 'Базовый', skr: 5 }], current: 0 },
+          armourItems: [{ name: suit.name, ref: suit.id }],
+          weapons: [{ name: las.name, ref: las.id }],
+        },
+        side: 'a',
+        at: { x: 5.5, y: 10.5 },
+        id: 'p',
+      },
+      { character: emptyCharacter('t', 'Цель'), side: 'b', at: { x: 12.5, y: 10.5 }, id: 't' },
+    ]);
+    startCombat(b, fixedDice('10:9,10:2'));
+    return b;
+  };
+  it('a power armour wearer in a field: −20 to the attack, СКР − 3', async () => {
+    const { movementOptions, powerArmoured } = await import('./engine');
+    const b = await armoured();
+    expect(powerArmoured(b, 'p')).toBe(true);
+    const half = () => movementOptions(b, 'p').find((m) => m.mode === 'half-move')!.maxDistance;
+    const free = half();
+    const round = getEngine(b).wounds.combat.session.roundNumber;
+    getEngine(b).emis = [{ id: 'f', x: 5.5, y: 10.5, r: 2, roll: 3, fromRound: round }];
+    expect(half()).toBe(free! - 3);
+    const p = previewAttack(b, { ...shot, actor: 'p', target: 't', weapon: 'p:0' });
+    const emi = p.status === 'ready' ? p.modifiers.filter((m) => m.label.startsWith('ЭМИ')) : [];
+    expect(emi.map((m) => m.value)).toEqual([-20]);
+  });
+});
+
+describe('«Дуга (Х)» with one number (ruling 191)', () => {
+  it('is read with a 1 m arc', async () => {
+    const { arsenal } = await import('./arsenal');
+    const taser = arsenal.weapons.find((w) => w.name === 'Тазерная пика')!;
+    expect(weaponTraits(taser).traits.find((t) => t.name === 'Дуга')).toMatchObject({
+      value: 7,
+      text: '1',
+    });
+  });
+});

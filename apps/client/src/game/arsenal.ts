@@ -318,11 +318,12 @@ export function weaponTraits(w: ArsenalWeapon): {
       // the ОБ by zones as text (ruling 180, read by `shieldArmour`).
       const strength = p.property === 'Сила' ? /^(\d+)\+$/.exec(v) : null;
       // «Дуга (Х/Y)» (ruling 182): the die value Х and the arc length Y in metres.
-      const arc = p.property === 'Дуга' ? /^(\d+)\/(\d+)$/.exec(v) : null;
+      // «Дуга (Х)» with one number: the arc is 1 m long (ruling 191).
+      const arc = p.property === 'Дуга' ? (/^(\d+)\/(\d+)$/.exec(v) ?? /^(\d+)$/.exec(v)) : null;
       trait = strength
         ? { name: p.property, value: Number(strength[1]) }
         : arc
-          ? { name: p.property, value: Number(arc[1]), text: arc[2]! }
+          ? { name: p.property, value: Number(arc[1]), text: arc[2] ?? '1' }
           : p.property === 'Оборонительное' && shieldZones(v)
             ? { name: p.property, text: v }
             : WORD_RATED[p.property]?.includes(v)

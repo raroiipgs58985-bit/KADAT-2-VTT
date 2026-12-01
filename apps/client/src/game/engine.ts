@@ -138,6 +138,7 @@ import type { ArsenalWeapon } from '../../../../packages/canonical-data/src/arse
 import {
   isBow,
   plainCounterpart,
+  armourById,
   radProtectedArmour,
   sealedArmour,
   weaponById,
@@ -970,9 +971,17 @@ function reactionContext(
         },
       ]
     : [];
+  // «ЭМИ» (ruling 191): the defender in power armour inside a field — −20.
+  const emiArmour =
+    b.positions[command.target] &&
+    powerArmoured(b, command.target) &&
+    emiLevelAt(b, state, posOf(b, command.target)) >= 1
+      ? [{ id: `${command.id}:emi-armour`, value: -20, reason: 'ЭМИ: силовая броня' }]
+      : [];
   const mods = [
     { id: `${command.id}:skill:${skillName}`, value, reason: gm.id },
     ...strengthBonus,
+    ...emiArmour,
     ...extra,
   ].filter((m) => m.value !== 0);
   return {
@@ -3180,6 +3189,20 @@ export function emiSensitive(w: ArsenalWeapon, traits: readonly WeaponTraitRefer
     return false;
   return weaponKind(w) === 'ranged';
 }
+/** The character wears power armour (an Arsenal item of the «Силовая броня» sheet). */
+export function powerArmoured(b: Battle, actor: ActorId): boolean {
+  return combatant(b, actor).character.armourItems.some(
+    (i) => !!i.ref && armourById(i.ref)?.sheet.trim() === 'Силовая броня',
+  );
+}
+/** «ЭМИ» (ruling 191): a power armour wearer in a field moves with СКР − 3 (at least 0.5). */
+export function emiMovement(b: Battle, state: EngineState, actor: ActorId, distance: number) {
+  if (!b.positions[actor] || !powerArmoured(b, actor)) return distance;
+  if (emiLevelAt(b, state, posOf(b, actor)) < 1) return distance;
+  const skr = state.wounds.combat.actors[actor]?.movement ?? 0;
+  if (skr <= 0) return distance;
+  return Number(((distance * Math.max(0.5, skr - 3)) / skr).toFixed(2));
+}
 /** Smoke clouds still hanging (ruling 146). */
 export function activeSmokes(b: Battle, state = getEngine(b)) {
   const round = state.wounds.combat.session.roundNumber;
@@ -3933,12 +3956,17 @@ function resolveAttack(
       ],
     };
   }
-  // «ЭМИ» (ruling 186): a technological weapon in a field — −10 / −20; a dead zone — no shot.
-  if (kind === 'ranged' && emiSensitive(arsenalWeapon, traits)) {
-    const level = emiLevelAt(b, state, posOf(b, command.actor));
-    if (level >= 3)
+  // «ЭМИ» (rulings 186, 191): a technological ranged weapon in a field — −10 / −20, a dead zone —
+  // no shot; a power armour wearer's attacks — −20. One penalty: the strongest acts.
+  {
+    const level = b.positions[command.actor] ? emiLevelAt(b, state, posOf(b, command.actor)) : 0;
+    const tech = kind === 'ranged' && emiSensitive(arsenalWeapon, traits);
+    if (tech && level >= 3)
       throw new Error('Мёртвая зона ЭМИ: технологическое оружие не работает (решение 186)');
-    if (level >= 1) {
+    const weaponPenalty = tech && level >= 1 ? (level === 1 ? -10 : -20) : 0;
+    const armourPenalty = level >= 1 && powerArmoured(b, command.actor) ? -20 : 0;
+    const value = Math.min(weaponPenalty, armourPenalty);
+    if (value < 0) {
       const src = { kind: 'weapon-property', id: 'Свойства оружия: ЭМИ' };
       ctx = {
         ...ctx,
@@ -3946,9 +3974,15 @@ function resolveAttack(
           ...ctx.modifiers,
           {
             id: `${command.id}:emi`,
-            value: level === 1 ? -10 : -20,
+            value,
             source: src,
-            provenance: { source: src, reason: `ЭМИ: ${emiStageName[level]}` },
+            provenance: {
+              source: src,
+              reason:
+                armourPenalty <= weaponPenalty
+                  ? 'ЭМИ: силовая броня'
+                  : `ЭМИ: ${emiStageName[level]}`,
+            },
           },
         ],
       };
@@ -5827,7 +5861,11 @@ export function movementOptions(b: Battle, actorId: ActorId): MoveOption[] {
       if (blocked)
         return { ...m, available: false, maxDistance: null, reason: blocked, blockedBy: 'author' };
       const preview = resolveMove(state, `preview:${m.mode}`, actorId, m.mode);
-      return { ...m, available: true, maxDistance: preview.result.distance };
+      return {
+        ...m,
+        available: true,
+        maxDistance: emiMovement(b, state, actorId, preview.result.distance),
+      };
     } catch (error) {
       return {
         ...m,
@@ -5881,7 +5919,7 @@ export function moveActor(b: Battle, command: MoveCommand, source: DiceSource = 
     if (plan.problem?.kind === 'position')
       throw new Error(`Точка назначения недопустима: ${plan.problem.reason}`);
     const resolved = resolveMove(state, command.id, command.actor, command.mode);
-    const maxDistance = resolved.result.distance;
+    const maxDistance = emiMovement(b, state, command.actor, resolved.result.distance);
     // Too far is a plain refusal: no rule question arises for a point out of reach.
     if (plan.cost > maxDistance + 1e-9)
       throw new Error(
