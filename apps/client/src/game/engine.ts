@@ -1025,13 +1025,16 @@ function parryRequest(
   const melee = state.wounds.combat.melee!;
   const weaponId = melee.actors[command.target]?.weaponId;
   const weapon = weaponId ? melee.weapons[weaponId] : undefined;
-  // Workshop (ruling 194): «Заплечный мотор» — parries −5.
-  for (const e of (weaponId ? weaponOf(b, weaponId)?.combat : null) ?? [])
-    if (e.kind === 'parry')
-      extra = [
-        ...extra,
-        { id: `${command.id}:mod-parry`, value: e.value, reason: 'Дополнение оружия' },
-      ];
+  // Workshop (rulings 194, 196): «Заплечный мотор», quality — one sum on the parry.
+  const parryMod = ((weaponId ? weaponOf(b, weaponId)?.combat : null) ?? []).reduce(
+    (sum, e) => sum + (e.kind === 'parry' ? e.value : 0),
+    0,
+  );
+  if (parryMod)
+    extra = [
+      ...extra,
+      { id: `${command.id}:mod-parry`, value: parryMod, reason: 'Мастерская: парирование' },
+    ];
   if (!weapon || !weapon.held || weapon.template.profile.family === 'natural')
     throw new Error('Парировать нечем: у цели нет оружия ближнего боя в руке');
   const options = parryOptions({
@@ -2831,6 +2834,16 @@ export function coverFor(b: Battle, attacker: ActorId, target: ActorId, state = 
       zones: COVER_ZONES[d.coverHeight ?? 'medium'],
     });
   }
+  // Workshop (ruling 196): the gun shield of a «Лафет» covers the one firing from it.
+  for (const w of battleWeapons(b, target))
+    for (const e of w.combat)
+      if (e.kind === 'cover' && weaponInHandState(state, w.id))
+        found.push({
+          id: `gun-shield:${w.id}`,
+          label: 'щиток лафета',
+          ob: left(`gun-shield:${w.id}`, e.ob),
+          zones: COVER_ZONES[e.height],
+        });
   for (const c of sightLine(from, to, sceneGeometry(b)).corners) {
     const ob =
       c.kind === 'wall'
@@ -4310,9 +4323,11 @@ function resolveAttack(
       };
   }
   if (kind === 'melee')
-    for (const e of effects)
-      if (e.kind === 'ws')
-        workshopMods.push({ key: 'mod-ws', value: e.value, reason: 'Дополнение оружия' });
+    workshopMods.push({
+      key: 'mod-ws',
+      value: effects.reduce((sum, e) => sum + (e.kind === 'ws' ? e.value : 0), 0),
+      reason: 'Мастерская: атака оружием',
+    });
   workshopMods = workshopMods.filter((m) => m.value !== 0);
   if (workshopMods.length) {
     const src = { kind: 'author-ruling', id: 'Решение 194: мастерская оружия' };

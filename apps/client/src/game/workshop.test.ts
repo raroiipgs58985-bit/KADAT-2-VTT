@@ -85,4 +85,24 @@ describe('weapon workshop (ruling 194)', () => {
     expect(getEngine(b).wounds.combat.weapons['s:0']!.jammed).toBe(false);
     expect(getEngine(b).jamSpared?.['s:0']).toBe(true);
   });
+  it('quality (ruling 196): best melee — tests +10 and +1 damage; poor ranged — «Ненадёжное»', () => {
+    const sword = matchWeaponByName('Меч')!;
+    const best = buildWeapon(arsenal, sword, [], null, 'Лучшее');
+    expect(best.weapon.damage!.modifier).toBe(sword.damage!.modifier + 1);
+    expect(best.combat).toEqual([
+      { kind: 'ws', value: 10 },
+      { kind: 'parry', value: 10 },
+    ]);
+    const poor = buildWeapon(arsenal, lasgun, [], null, 'Низкое');
+    expect(weaponTraits(poor.weapon).traits.map((t) => t.name)).toContain('Ненадежное');
+  });
+  it('«Микро» — range −¼; «Грозовой генератор» — «Дуга (8/5)» (ruling 196)', () => {
+    expect(buildWeapon(arsenal, lasgun, ['Микро']).weapon.range.meters).toBe(75);
+    const sword = arsenal.weapons.find((w) => w.name === 'Силовой меч')!;
+    const storm = buildWeapon(arsenal, sword, ['Грозовой генератор']);
+    expect(weaponTraits(storm.weapon).traits.find((t) => t.name === 'Дуга')).toMatchObject({
+      value: 8,
+      text: '5',
+    });
+  });
 });

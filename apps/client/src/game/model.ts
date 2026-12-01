@@ -68,7 +68,10 @@ export function battleWeapons(b: Battle, owner?: ActorId): BattleWeapon[] {
       // A launcher takes damage, ББ and properties from its ammunition (ruling 167).
       const loaded = w.ref ? (withAmmo(weaponById(w.ref), w.ammo) ?? null) : null;
       // Workshop (ruling 194): the pattern and attachments change the profile.
-      const built = loaded && (w.mods?.length || w.pattern) ? workshop(loaded, w) : null;
+      const built =
+        loaded && (w.mods?.length || w.pattern || (w.quality && w.quality !== 'Обычное'))
+          ? workshop(loaded, w)
+          : null;
       const arsenal = built?.weapon ?? loaded;
       const ammoName = w.ammo && arsenal && w.ammo !== w.ref ? weaponById(w.ammo)?.name : undefined;
       const weaponId = `${id}:${i}`;

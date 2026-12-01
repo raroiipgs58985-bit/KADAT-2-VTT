@@ -62,6 +62,8 @@ export interface CharacterDocument {
     readonly mods?: readonly string[];
     /** The weapon pattern (ruling 183/194): `sheet:name` of the Arsenal pattern. */
     readonly pattern?: string;
+    /** «Качество предметов» (ruling 196); absent — «Обычное». */
+    readonly quality?: 'Низкое' | 'Обычное' | 'Хорошее' | 'Лучшее';
   }[];
   /** Armour items from the Arsenal (v2); `armour` above holds the ОБ used in combat. */
   readonly armourItems: readonly { readonly name: string; readonly ref: string | null }[];
@@ -189,7 +191,10 @@ export function characterProblems(c: CharacterDocument): string[] {
             w.mods.length <= 20 &&
             w.mods.every((m: unknown) => text(m, L.maxItemText)))
         ) ||
-        !(w.pattern === undefined || text(w.pattern, L.maxItemText)),
+        !(w.pattern === undefined || text(w.pattern, L.maxItemText)) ||
+        !(
+          w.quality === undefined || ['Низкое', 'Обычное', 'Хорошее', 'Лучшее'].includes(w.quality)
+        ),
     )
   )
     p.push('Оружие: до 80 записей');

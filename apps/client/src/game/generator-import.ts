@@ -38,6 +38,7 @@ export interface GeneratorCharacter {
     readonly ref: string;
     readonly mods: readonly string[];
     readonly pattern?: string;
+    readonly quality?: string;
   }[];
   readonly traits: readonly string[];
   readonly rules: readonly string[];
@@ -97,6 +98,7 @@ export function characterFromGenerator(g: GeneratorCharacter, id: string): Chara
     ref: string | null;
     mods?: readonly string[];
     pattern?: string;
+    quality?: 'Низкое' | 'Обычное' | 'Хорошее' | 'Лучшее';
   }[] = [];
   const armourItems: { name: string; ref: string | null }[] = [];
   const unmatched: string[] = [];
@@ -114,14 +116,16 @@ export function characterFromGenerator(g: GeneratorCharacter, id: string): Chara
       ? (w.mods as unknown[]).filter((m): m is string => typeof m === 'string').slice(0, 20)
       : [];
     const pattern = typeof w?.pattern === 'string' ? w.pattern : undefined;
+    const quality = (['Низкое', 'Хорошее', 'Лучшее'] as const).find((q) => q === w?.quality);
     try {
       if (!base) throw new Error('нет в Арсенале');
-      workshop(base, { mods, ...(pattern ? { pattern } : {}) });
+      workshop(base, { mods, ...(pattern ? { pattern } : {}), ...(quality ? { quality } : {}) });
       weapons.push({
         name: String(w.name || base.name).slice(0, 200),
         ref: base.id,
         ...(mods.length ? { mods } : {}),
         ...(pattern ? { pattern } : {}),
+        ...(quality ? { quality } : {}),
       });
     } catch (e) {
       unmatched.push(`${String(w?.name ?? '?')} (мастерская: ${(e as Error).message})`);

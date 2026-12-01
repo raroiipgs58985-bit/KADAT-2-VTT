@@ -9,7 +9,7 @@
   const U = window.KadatUI;
   const esc = U.escape;
   const KEY = 'kadat.workshop.v1';
-  const state = { query: '', baseId: null, pattern: '', mods: [], name: '', saved: [] };
+  const state = { query: '', baseId: null, pattern: '', quality: 'Обычное', mods: [], name: '', saved: [] };
   const refs = {};
 
   function load() {
@@ -71,7 +71,7 @@
       error = null;
     if (base)
       try {
-        built = W.build(base, state.mods, state.pattern || null);
+        built = W.build(base, state.mods, state.pattern || null, state.quality);
       } catch (e) {
         error = e.message;
       }
@@ -85,6 +85,7 @@
         base
           ? `<header class="stage-heading"><div class="stage-index">II</div><div><p class="stage-kicker">MODIFICATIO</p><h2>${esc(base.name)}</h2><p>Установку модулей (тест ТехЮз со штрафом редкости) решает ведущий.</p></div></header>
       <label>Название<input id="ws-name" value="${esc(state.name)}" placeholder="${esc(base.name)}"></label>
+      <label>Качество<select id="ws-quality">${W.qualities.map((q) => `<option${q === state.quality ? ' selected' : ''}>${esc(q)}</option>`).join('')}</select></label>
       <label>Паттерн<select id="ws-pattern"><option value="">— без паттерна —</option>${patterns.map((p) => `<option value="${esc(W.patternId(p))}"${W.patternId(p) === state.pattern ? ' selected' : ''}>${esc(p.name)}${p.rarity !== null ? ` (редкость +${p.rarity})` : ''}</option>`).join('')}</select></label>
       <fieldset class="workshop-mods"><legend>Дополнения</legend>${
         mods
@@ -110,7 +111,7 @@
       state.saved
         .map(
           (s, i) =>
-            `<article class="workshop-saved"><div><strong>${esc(s.name)}</strong><br><small>${esc(W.weaponById(s.ref)?.name ?? s.ref)}${s.pattern ? ` · паттерн ${esc(s.pattern.split(':').slice(1).join(':'))}` : ''}${s.mods.length ? ` · ${esc(s.mods.join(', '))}` : ''}</small></div><div><button type="button" class="quiet" data-ws-edit="${i}">Изменить</button><button type="button" class="quiet" data-ws-remove="${i}">Убрать</button></div></article>`,
+            `<article class="workshop-saved"><div><strong>${esc(s.name)}</strong><br><small>${esc(W.weaponById(s.ref)?.name ?? s.ref)}${s.quality ? ` · ${esc(s.quality)}` : ''}${s.pattern ? ` · паттерн ${esc(s.pattern.split(':').slice(1).join(':'))}` : ''}${s.mods.length ? ` · ${esc(s.mods.join(', '))}` : ''}</small></div><div><button type="button" class="quiet" data-ws-edit="${i}">Изменить</button><button type="button" class="quiet" data-ws-remove="${i}">Убрать</button></div></article>`,
         )
         .join('') || '<p class="muted">Пусто.</p>'
     }`;
@@ -144,6 +145,7 @@
     });
     section.addEventListener('change', (e) => {
       if (e.target.id === 'ws-pattern') state.pattern = e.target.value;
+      else if (e.target.id === 'ws-quality') state.quality = e.target.value;
       else if (e.target.dataset.wsMod) {
         const name = e.target.dataset.wsMod;
         state.mods = e.target.checked
@@ -158,6 +160,7 @@
       if (b.dataset.wsBase) {
         state.baseId = b.dataset.wsBase;
         state.pattern = '';
+        state.quality = 'Обычное';
         state.mods = [];
         state.name = '';
       } else if (b.id === 'ws-save') {
@@ -167,6 +170,7 @@
           ref: state.baseId,
           mods: [...state.mods],
           ...(state.pattern ? { pattern: state.pattern } : {}),
+          ...(state.quality !== 'Обычное' ? { quality: state.quality } : {}),
         });
         persist();
         U.announce('Оружие сохранено в оружейную');
@@ -180,6 +184,7 @@
           baseId: s.ref,
           mods: s.mods,
           pattern: s.pattern ?? '',
+          quality: s.quality ?? 'Обычное',
           name: s.name,
           query: W.weaponById(s.ref)?.name ?? '',
         });
@@ -204,5 +209,6 @@
       ref: s.ref,
       mods: [...s.mods],
       ...(s.pattern ? { pattern: s.pattern } : {}),
+      ...(s.quality ? { quality: s.quality } : {}),
     }));
 })();

@@ -7,6 +7,9 @@ import {
   buildWeapon,
   patternId,
   patternsFor,
+  QUALITIES,
+  qualityRarity,
+  type Quality,
 } from '../../../packages/canonical-data/src/weapon-mods';
 
 const usable = arsenal.weapons.filter((w) => !weaponProblem(w));
@@ -17,6 +20,12 @@ const usable = arsenal.weapons.filter((w) => !weaponProblem(w));
   attachmentsFor: (w: Parameters<typeof attachmentsFor>[1]) => attachmentsFor(arsenal, w),
   patternsFor: (w: Parameters<typeof patternsFor>[1]) => patternsFor(arsenal, w),
   patternId,
-  build: (w: Parameters<typeof buildWeapon>[1], mods: string[], pattern: string | null) =>
-    buildWeapon(arsenal, w, mods, pattern),
+  qualities: QUALITIES,
+  qualityRarity,
+  build: (
+    w: Parameters<typeof buildWeapon>[1],
+    mods: string[],
+    pattern: string | null,
+    quality: Quality = 'Обычное',
+  ) => buildWeapon(arsenal, w, mods, pattern, quality),
 };

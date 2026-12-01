@@ -7,6 +7,7 @@ import type {
 
 import {
   buildWeapon,
+  type Quality,
   type WorkshopResult,
 } from '../../../../packages/canonical-data/src/weapon-mods';
 
@@ -415,14 +416,24 @@ export function plainCounterpart(w: ArsenalWeapon): ArsenalWeapon | null {
 const built = new WeakMap<ArsenalWeapon, Map<string, WorkshopResult>>();
 export function workshop(
   base: ArsenalWeapon,
-  choice: { readonly mods?: readonly string[]; readonly pattern?: string },
+  choice: {
+    readonly mods?: readonly string[];
+    readonly pattern?: string;
+    readonly quality?: Quality;
+  },
 ): WorkshopResult {
-  const key = JSON.stringify([choice.mods ?? [], choice.pattern ?? null]);
+  const key = JSON.stringify([choice.mods ?? [], choice.pattern ?? null, choice.quality ?? null]);
   let byChoice = built.get(base);
   if (!byChoice) built.set(base, (byChoice = new Map()));
   const hit = byChoice.get(key);
   if (hit) return hit;
-  const result = buildWeapon(arsenal, base, choice.mods ?? [], choice.pattern ?? null);
+  const result = buildWeapon(
+    arsenal,
+    base,
+    choice.mods ?? [],
+    choice.pattern ?? null,
+    choice.quality ?? 'Обычное',
+  );
   byChoice.set(key, result);
   return result;
 }

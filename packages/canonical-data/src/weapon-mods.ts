@@ -27,7 +27,9 @@ export type CombatEffect =
   /** The first jam of the fight does not happen. */
   | { readonly kind: 'first-jam-ignored' }
   /** Counts as standing on a support (heavy weapons). */
-  | { readonly kind: 'braced' };
+  | { readonly kind: 'braced' }
+  /** Cover for the one holding it (the gun shield of a mount): ОБ and covered zones. */
+  | { readonly kind: 'cover'; readonly ob: number; readonly height: 'low' | 'medium' | 'high' };
 
 export type ModOp =
   | { readonly op: 'damage'; readonly add: number }
@@ -134,8 +136,8 @@ export const ATTACHMENT_RULES: Readonly<Record<string, ModRule>> = {
   },
   Лафет: {
     fits: cls('ТО', 'СТ'),
-    ops: [c({ kind: 'braced' })],
-    open: 'щиток ОБ 8 — как укрытие стрелка',
+    // «Щиток ОБ 8» — полуукрытие стрелка: ноги и торс (решение автора 196).
+    ops: [c({ kind: 'braced' }), c({ kind: 'cover', ob: 8, height: 'medium' })],
   },
   'Маг-ускорение': {
     fits: (w) => isRanged(w) && w.sheet !== 'Лаз' && w.sheet !== 'Плазма',
@@ -148,9 +150,10 @@ export const ATTACHMENT_RULES: Readonly<Record<string, ModRule>> = {
       { op: 'class', to: 'П' },
       { op: 'mass', mul: 0.75 },
       { op: 'damage', add: -2 },
+      // «Дист (Опт)»: оптимальная дальность уменьшается на 1/4 (решение автора 196).
+      { op: 'range', mul: 0.75 },
       n('Боеприпасы: редкость +2.'),
     ],
-    open: '«Дист (Опт)» — что становится с дальностью',
   },
   'Усиленный заряд': { fits: cls('СТ'), ops: [], open: 'заряды артиллерии' },
   'Доп заряд': { fits: cls('СТ'), ops: [], open: 'заряды артиллерии' },
@@ -185,8 +188,18 @@ export const ATTACHMENT_RULES: Readonly<Record<string, ModRule>> = {
   },
   'Фокус-Модуль': {
     fits: (w) => cls('П', 'ОС')(w) && groupIs(w, 'Волкит'),
-    ops: [],
-    open: '«ЛВ (0.5)» в профиле фокус-модуля',
+    // «1/-/-, Перезарядка, Лэнс, ЛВ (0.5), Заряд (5), теряет черту Огненное, Взрыв»;
+    // «ЛВ» — «Локальный взрыв» (решение автора 195).
+    ops: [
+      { op: 'rof', single: 1, short: null, long: null },
+      { op: 'remove', name: 'Огненное' },
+      { op: 'remove', name: 'Взрыв' },
+      { op: 'add', raw: 'Перезарядка' },
+      { op: 'add', raw: 'Лэнс' },
+      { op: 'add', raw: 'Локальный взрыв (0.5)' },
+      { op: 'add', raw: 'Заряд (5)' },
+    ],
+    open: 'стрельба модулем — как переключаемый режим',
   },
   ЛЦУ: {
     fits: isRanged,
@@ -305,8 +318,9 @@ export const ATTACHMENT_RULES: Readonly<Record<string, ModRule>> = {
     ops: [
       { op: 'damage', add: 1 },
       { op: 'pen', add: 2 },
+      // «БО» — «Бритвенно острое» (решение автора 195).
+      { op: 'add', raw: 'Бритвенно острое' },
     ],
-    open: '«БО» в свойствах',
   },
   'Генератор Бури': {
     fits: (w) => melee(w) && has(w, 'Силовое поле'),
@@ -328,8 +342,9 @@ export const ATTACHMENT_RULES: Readonly<Record<string, ModRule>> = {
       { op: 'add', raw: 'Громкое' },
       { op: 'add', raw: 'Буря' },
       { op: 'add', raw: 'Деструктор (1)' },
+      // Значение «Дуги» не указано — как у громового молота (решение автора 196).
+      { op: 'add', raw: 'Дуга (8/5)' },
     ],
-    open: '«Дуга» без значения',
   },
   Гармонизатор: {
     fits: (w) => melee(w) && groupIs(w, 'Вибро'),
@@ -343,6 +358,46 @@ export const ATTACHMENT_RULES: Readonly<Record<string, ModRule>> = {
 export function attachmentRule(a: Pick<ArsenalAttachment, 'name'>): ModRule {
   return ATTACHMENT_RULES[a.name] ?? { fits: () => false, ops: [], open: 'не разобрано' };
 }
+
+export const QUALITIES = ['Низкое', 'Обычное', 'Хорошее', 'Лучшее'] as const;
+export type Quality = (typeof QUALITIES)[number];
+/**
+ * «Качество предметов»: дальнее — Лучшее «Надёжное, теряет Примитив», Хорошее «Надёжное»,
+ * Низкое «Ненадёжное»; холодное — Лучшее «Тесты +10, +1 урон, теряет Примитив», Хорошее
+ * «Тесты +5», Низкое «−10 к тестам с оружием» (тесты — атаки и парирование оружием).
+ */
+function qualityOps(w: ArsenalWeapon, q: Quality): ModOp[] {
+  const tests = (v: number): ModOp[] => [
+    c({ kind: 'ws', value: v }),
+    c({ kind: 'parry', value: v }),
+  ];
+  if (w.weaponClass === 'ББ')
+    return q === 'Лучшее'
+      ? [...tests(10), { op: 'damage', add: 1 }, { op: 'remove', name: 'Примитивное' }]
+      : q === 'Хорошее'
+        ? tests(5)
+        : q === 'Низкое'
+          ? tests(-10)
+          : [];
+  if (!isRanged(w)) return [];
+  return q === 'Лучшее'
+    ? [
+        { op: 'add', raw: 'Надёжное' },
+        { op: 'remove', name: 'Примитивное' },
+      ]
+    : q === 'Хорошее'
+      ? [{ op: 'add', raw: 'Надёжное' }]
+      : q === 'Низкое'
+        ? [{ op: 'add', raw: 'Ненадёжное' }]
+        : [];
+}
+/** Изменение редкости от качества: Лучшее — на 2 шага реже, Хорошее — на 1, Низкое — на 1 доступнее. */
+export const qualityRarity: Record<Quality, number> = {
+  Низкое: -1,
+  Обычное: 0,
+  Хорошее: 1,
+  Лучшее: 2,
+};
 
 export interface WorkshopResult {
   readonly weapon: ArsenalWeapon;
@@ -367,6 +422,7 @@ export function buildWeapon(
   base: ArsenalWeapon,
   mods: readonly string[],
   pattern?: string | null,
+  quality: Quality = 'Обычное',
 ): WorkshopResult {
   let w: ArsenalWeapon = base;
   const combat: CombatEffect[] = [],
@@ -447,6 +503,9 @@ export function buildWeapon(
         break;
     }
   };
+  // Качество (Арсенал, «Доступность и цены»: «Качество предметов», решение автора 196).
+  if (!QUALITIES.includes(quality)) throw new Error(`Нет такого качества: ${quality}`);
+  for (const op of qualityOps(base, quality)) apply(`Качество «${quality}»`, op);
   let rarity: number | null = null;
   if (pattern) {
     const p = dataset.patterns.find((x) => patternId(x) === pattern);
