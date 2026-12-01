@@ -5,7 +5,13 @@ import {
   splitProfileList,
   type CharacterDocument,
 } from './character';
-import { matchArmourByName, matchWeaponByName, withArmourFromItems } from './arsenal';
+import {
+  matchArmourByName,
+  matchWeaponByName,
+  weaponById,
+  withArmourFromItems,
+  workshop,
+} from './arsenal';
 
 /**
  * A character handed over by the character generator (apps/generator, «В KADAT VTT»). The
@@ -26,6 +32,13 @@ export interface GeneratorCharacter {
   readonly talents: readonly string[];
   readonly wounds: number;
   readonly equipment: readonly string[];
+  /** Weapons of the generator's workshop (ruling 194): Arsenal base, attachments, pattern. */
+  readonly weapons?: readonly {
+    readonly name: string;
+    readonly ref: string;
+    readonly mods: readonly string[];
+    readonly pattern?: string;
+  }[];
   readonly traits: readonly string[];
   readonly rules: readonly string[];
 }
@@ -79,7 +92,12 @@ export function characterFromGenerator(g: GeneratorCharacter, id: string): Chara
     .find((m): m is RegExpExecArray => m !== null);
   const size = sizeMatch ? Number(sizeMatch[1]) : 0;
   const skr = Math.floor(characteristics.ЛВ.value / 10) + size;
-  const weapons: { name: string; ref: string | null }[] = [];
+  const weapons: {
+    name: string;
+    ref: string | null;
+    mods?: readonly string[];
+    pattern?: string;
+  }[] = [];
   const armourItems: { name: string; ref: string | null }[] = [];
   const unmatched: string[] = [];
   for (const item of g.equipment.flatMap((e) => splitProfileList(e))) {
@@ -88,6 +106,26 @@ export function characterFromGenerator(g: GeneratorCharacter, id: string): Chara
     if (w) weapons.push({ name: w.name, ref: w.id });
     else if (a) armourItems.push({ name: a.name, ref: a.id });
     else unmatched.push(item);
+  }
+  // Workshop weapons: kept only when the Arsenal still has the base and the build holds.
+  for (const w of Array.isArray(g.weapons) ? g.weapons.slice(0, 20) : []) {
+    const base = typeof w?.ref === 'string' ? weaponById(w.ref) : undefined;
+    const mods = Array.isArray(w?.mods)
+      ? (w.mods as unknown[]).filter((m): m is string => typeof m === 'string').slice(0, 20)
+      : [];
+    const pattern = typeof w?.pattern === 'string' ? w.pattern : undefined;
+    try {
+      if (!base) throw new Error('нет в Арсенале');
+      workshop(base, { mods, ...(pattern ? { pattern } : {}) });
+      weapons.push({
+        name: String(w.name || base.name).slice(0, 200),
+        ref: base.id,
+        ...(mods.length ? { mods } : {}),
+        ...(pattern ? { pattern } : {}),
+      });
+    } catch (e) {
+      unmatched.push(`${String(w?.name ?? '?')} (мастерская: ${(e as Error).message})`);
+    }
   }
   const skills = g.skills
     .map((s) => ({ name: s.name.trim(), bonus: Math.max(0, Math.min(60, s.bonus | 0)) }))

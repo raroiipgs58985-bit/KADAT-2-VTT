@@ -19,6 +19,8 @@ import {
   takeWeapon,
   dropWeapon,
   pickUpWeapon,
+  deployShield,
+  removeBarricade,
   weaponInHand,
   readyCost,
   combatStarted,
@@ -75,6 +77,7 @@ import {
   weaponOf,
   type ActorId,
   type Battle,
+  battleMap,
 } from './game/model';
 import { RosterPanel } from './ui/RosterPanel';
 import { modeFor, throwRange } from './game/combatants';
@@ -313,7 +316,7 @@ export function App() {
     [draft, battle, version],
   );
   const dirty = draft ? draftDiffers(draft, battle) : false;
-  const shownMap = draft ? draft.map : battle.map;
+  const shownMap = draft ? draft.map : battleMap(battle);
   const backgroundUrl = useBackgroundUrl(shownMap.background);
   const selectedDecoration =
     draft?.map.decorations.find((x) => x.id === selectedDecorationId) ?? null;
@@ -1425,6 +1428,28 @@ export function App() {
                     onDrop={(id) =>
                       run((b) =>
                         dropWeapon(b, { id: commandId('drop'), actor: info.active, weapon: id }),
+                      )
+                    }
+                    onDeployShield={(weapon, col, row, height) =>
+                      run((b) =>
+                        deployShield(b, {
+                          id: commandId('shield'),
+                          actor: info.active,
+                          weapon,
+                          col,
+                          row,
+                          height,
+                        }),
+                      )
+                    }
+                    onRemoveBarricade={(weapon, mode) =>
+                      run((b) =>
+                        removeBarricade(b, {
+                          id: commandId('unshield'),
+                          actor: info.active,
+                          weapon,
+                          mode,
+                        }),
                       )
                     }
                     onGrapple={(type) =>

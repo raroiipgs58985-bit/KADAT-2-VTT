@@ -30,6 +30,8 @@
       talents: [...character.talents],
       wounds: character.wounds,
       equipment: [...(character.specialtyEquipment ?? [])].map(String),
+      // Оружие из «Мастерской» (решение 194): база Арсенала, паттерн и дополнения.
+      weapons: root.KadatWorkshopArmory ? root.KadatWorkshopArmory() : [],
       traits: [...(character.specialtyTraits ?? [])].map(String),
       rules: [...(character.specialtyRules ?? [])].map((r) =>
         typeof r === 'string' ? r : JSON.stringify(r),

@@ -58,6 +58,10 @@ export interface CharacterDocument {
     readonly spares?: number;
     /** Launchers «зависит от боеприпаса»: the Arsenal ID of the loaded ammunition (ruling 167). */
     readonly ammo?: string;
+    /** Attachments of «Дополнения к оружию» put on in the workshop (ruling 194), by name. */
+    readonly mods?: readonly string[];
+    /** The weapon pattern (ruling 183/194): `sheet:name` of the Arsenal pattern. */
+    readonly pattern?: string;
   }[];
   /** Armour items from the Arsenal (v2); `armour` above holds the ОБ used in combat. */
   readonly armourItems: readonly { readonly name: string; readonly ref: string | null }[];
@@ -178,7 +182,14 @@ export function characterProblems(c: CharacterDocument): string[] {
           w.spares === undefined ||
           (Number.isInteger(w.spares) && w.spares >= 0 && w.spares <= 99)
         ) ||
-        !(w.ammo === undefined || text(w.ammo, L.maxItemText)),
+        !(w.ammo === undefined || text(w.ammo, L.maxItemText)) ||
+        !(
+          w.mods === undefined ||
+          (Array.isArray(w.mods) &&
+            w.mods.length <= 20 &&
+            w.mods.every((m: unknown) => text(m, L.maxItemText)))
+        ) ||
+        !(w.pattern === undefined || text(w.pattern, L.maxItemText)),
     )
   )
     p.push('Оружие: до 80 записей');

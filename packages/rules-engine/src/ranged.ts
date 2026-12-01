@@ -134,7 +134,7 @@ export function prepareRangedAttack(
   if (ammoNeeded > container.currentRounds) throw new Error('Insufficient ammunition');
   const weaponClass = effective.profile.weaponClass;
   const fromHands = (actor.talents ?? []).includes(HEAVY_FROM_HANDS_TALENT);
-  const supported = !!weapon.braced || fromHands;
+  const supported = !!weapon.braced || fromHands || !!request.mounted;
   if (isHeavy(weaponClass) && !supported && request.mode !== 'single')
     throw new Error('Unbraced heavy weapon cannot fire bursts');
   if (request.wideArc) {
@@ -354,7 +354,8 @@ export function resolveRangedAttack(
   // «Перегрев» (ruling 137): on 91+ (talent: 99+) the weapon does not fire at all.
   const overheated =
     hasTrait(prepared.traits, 'Перегрев') && check.result.rawRoll >= (request.overheatFrom ?? 91);
-  const malfunction = !overheated && isMalfunction(prepared.traits, check.result.rawRoll);
+  const jamRolled = !overheated && isMalfunction(prepared.traits, check.result.rawRoll);
+  const malfunction = jamRolled && !request.ignoreMalfunction;
   // «Шквал лазогня»: +1 degree for burst hits, only on a success (ruling 127).
   const burstDegrees =
     check.result.totalDegrees + (request.mode !== 'single' ? (request.bonusDegrees ?? 0) : 0);
@@ -478,6 +479,7 @@ export function resolveRangedAttack(
     shotsFired: overheated ? 0 : request.shotsRequested,
     ammoSpent,
     malfunction,
+    ...(jamRolled && !malfunction ? { malfunctionIgnored: true } : {}),
     ...(overheated ? { overheated } : {}),
     jammed: nextWeapon.jammed,
     hitsGenerated,

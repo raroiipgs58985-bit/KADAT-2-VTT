@@ -5,6 +5,11 @@ import type {
   ArsenalWeapon,
 } from '../../../../packages/canonical-data/src/arsenal';
 
+import {
+  buildWeapon,
+  type WorkshopResult,
+} from '../../../../packages/canonical-data/src/weapon-mods';
+
 /** Bows of the «ХТХ и примитив» sheet: arrows go on for the Free Action (ruling 164). */
 export const isBow = (w: { sheet: string; name: string; weaponClass: string } | null | undefined) =>
   !!w && w.sheet === 'ХТХ и примитив' && /лук/i.test(w.name) && ['П', 'ОС'].includes(w.weaponClass);
@@ -401,4 +406,23 @@ export function plainCounterpart(w: ArsenalWeapon): ArsenalWeapon | null {
   if (/дубинк/.test(n)) return pick('Дубинка');
   if (/посох/.test(n)) return pick('Посох');
   return null;
+}
+
+/**
+ * The weapon with its workshop pattern and attachments (ruling 194). Cached by the weapon and
+ * the choice: the profile is rebuilt only when they change.
+ */
+const built = new WeakMap<ArsenalWeapon, Map<string, WorkshopResult>>();
+export function workshop(
+  base: ArsenalWeapon,
+  choice: { readonly mods?: readonly string[]; readonly pattern?: string },
+): WorkshopResult {
+  const key = JSON.stringify([choice.mods ?? [], choice.pattern ?? null]);
+  let byChoice = built.get(base);
+  if (!byChoice) built.set(base, (byChoice = new Map()));
+  const hit = byChoice.get(key);
+  if (hit) return hit;
+  const result = buildWeapon(arsenal, base, choice.mods ?? [], choice.pattern ?? null);
+  byChoice.set(key, result);
+  return result;
 }

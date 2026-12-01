@@ -1,0 +1,22 @@
+// Bundle entry for the character generator's weapon workshop (ruling 194): the Arsenal and the
+// workshop rules as one plain script, `window.KadatWorkshop` (apps/generator is not built).
+import { arsenal, searchArsenal, weaponById } from '../src/game/arsenal';
+import { weaponProblem } from '../src/game/combatants';
+import {
+  attachmentsFor,
+  buildWeapon,
+  patternId,
+  patternsFor,
+} from '../../../packages/canonical-data/src/weapon-mods';
+
+const usable = arsenal.weapons.filter((w) => !weaponProblem(w));
+(window as unknown as { KadatWorkshop: unknown }).KadatWorkshop = {
+  source: arsenal.source,
+  search: (query: string, limit = 40) => searchArsenal(usable, query, limit),
+  weaponById,
+  attachmentsFor: (w: Parameters<typeof attachmentsFor>[1]) => attachmentsFor(arsenal, w),
+  patternsFor: (w: Parameters<typeof patternsFor>[1]) => patternsFor(arsenal, w),
+  patternId,
+  build: (w: Parameters<typeof buildWeapon>[1], mods: string[], pattern: string | null) =>
+    buildWeapon(arsenal, w, mods, pattern),
+};

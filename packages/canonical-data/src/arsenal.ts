@@ -145,6 +145,23 @@ export interface ArsenalAttachment {
   readonly weaponType: string;
   readonly description: string;
   readonly effect: string;
+  /** «Масса, кг» as written (a number, «-1/3», «-»); null when empty. */
+  readonly mass: string | null;
+  /** «Редкость»; null when empty. */
+  readonly rarity: number | null;
+  readonly source: SourceRef;
+}
+/**
+ * A weapon pattern (ruling 183): not a weapon, a variant changing a base weapon of its sheet.
+ * The text is kept as written; the rarity is the «Увеличение редкости».
+ */
+export interface ArsenalPattern {
+  readonly sheet: string;
+  /** The heading of its table («Паттерны лаз оружия», «Паттерны болтеров Астартес» …). */
+  readonly table: string;
+  readonly name: string;
+  readonly text: string;
+  readonly rarity: number | null;
   readonly source: SourceRef;
 }
 /** «Свойства брони» at the end of the «Броня» sheet (Флак, Керамит, Поддоспешник …). */
@@ -166,6 +183,7 @@ export interface ArsenalDataset {
   readonly armour: readonly ArsenalArmour[];
   readonly fields: readonly ArsenalField[];
   readonly attachments: readonly ArsenalAttachment[];
+  readonly patterns: readonly ArsenalPattern[];
   readonly armourTraits: readonly ArsenalArmourTrait[];
   readonly issues: readonly ImportIssue[];
   /** Author corrections applied on import (src/corrections.ts). */
@@ -303,6 +321,8 @@ function attachmentEntries(rows: readonly (readonly Cell[])[], sheet: string): A
       weaponType: str(r[1]),
       description: str(r[2]),
       effect: str(r[5]),
+      mass: str(r[8]) || null,
+      rarity: str(r[9]) === '' || Number.isNaN(Number(r[9])) ? null : Number(r[9]),
       source: { sheet, row: i + 1 },
     });
   });
@@ -330,6 +350,13 @@ function armourTraitEntries(
   return out;
 }
 
+/** A property written by hand («Тихое», «Шоковое (0)») resolved like the sheet's own. */
+export function propertyRef(
+  dataset: Pick<ArsenalDataset, 'properties' | 'attachments' | 'armourTraits'>,
+  raw: string,
+): PropertyRef {
+  return makeResolver(dataset.properties, dataset.attachments, dataset.armourTraits)(raw);
+}
 function makeResolver(
   properties: readonly ArsenalProperty[],
   attachments: readonly ArsenalAttachment[] = [],
@@ -463,7 +490,10 @@ export function importArsenal(original: ArsenalSnapshot): ArsenalDataset {
     });
 
   const weapons: ArsenalWeapon[] = [];
+  const patterns: ArsenalPattern[] = [];
   for (const name of WEAPON_SHEETS) {
+    let table = '',
+      rarityCol = -1;
     const rows = sheet(name);
     const family =
       rows
@@ -476,21 +506,41 @@ export function importArsenal(original: ArsenalSnapshot): ArsenalDataset {
       inPatterns = false;
     rows.forEach((r, i) => {
       const src = { sheet: name, row: i + 1 };
+      // A «Паттерны …» table (ruling 183: patterns change a base weapon, they are not weapons):
+      // its rows, and the gun mounts beside them, are skipped up to the next empty row.
+      // The first three cells are the pattern: name, text, rarity increase (tables beside them —
+      // gun mounts, bolt shells — are not patterns and stay out).
+      if (/^паттерн/i.test(str(r[0]))) {
+        inPatterns = true;
+        table = str(r[0]);
+        // The rarity column: the first «…редкост…» heading of this table (or of the one above).
+        const col = r.findIndex((c, k) => k > 0 && /редкост/i.test(str(c)));
+        if (col > 0) rarityCol = col;
+        return;
+      }
       const header = headerColumns(r);
       if (header) {
         cols = header.class !== undefined ? header : null;
         group = null;
         return;
       }
-      // A «Паттерны …» table (ruling 183: patterns change a base weapon, they are not weapons):
-      // its rows, and the gun mounts beside them, are skipped up to the next empty row.
-      if (/^паттерн/i.test(str(r[0]))) {
-        inPatterns = true;
-        return;
-      }
+      // «Калибр, мм | Масса болта» under the bolt patterns is a reference table, not a pattern.
+      if (inPatterns && /^калибр\s*,/i.test(str(r[0]))) table = '';
       if (inPatterns) {
         if (r.every((c) => str(c) === '')) inPatterns = false;
-        else skipped++;
+        else if (table) {
+          skipped++;
+          const rarity = rarityCol > 0 ? str(r[rarityCol]) : '';
+          if (str(r[0]) && str(r[1]) && (rarity === '' || !Number.isNaN(Number(rarity))))
+            patterns.push({
+              sheet: name,
+              table,
+              name: str(r[0]),
+              text: str(r[1]),
+              rarity: rarity === '' ? null : Number(rarity),
+              source: src,
+            });
+        } else skipped++;
         return;
       }
       if (!cols || r.every((c) => str(c) === '')) return;
@@ -651,6 +701,7 @@ export function importArsenal(original: ArsenalSnapshot): ArsenalDataset {
     armour,
     fields,
     attachments,
+    patterns,
     armourTraits,
     issues,
     corrections,

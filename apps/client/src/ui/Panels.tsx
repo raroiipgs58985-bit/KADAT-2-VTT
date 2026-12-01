@@ -15,6 +15,7 @@ import {
   weaponInHand,
   weaponDropped,
   weaponHanging,
+  barricadeShield,
   pickUpCost,
   readyCost,
   reloadCost,
@@ -57,6 +58,86 @@ import {
 } from '../game/model';
 import { fireModes, isThrown, throwRange, weaponKind, weaponProblem } from '../game/combatants';
 import { weaponTraits } from '../game/arsenal';
+import type { CoverHeight } from '../game/map';
+
+const DIRECTIONS = [
+  { label: 'С', dx: 0, dy: -1 },
+  { label: 'СВ', dx: 1, dy: -1 },
+  { label: 'В', dx: 1, dy: 0 },
+  { label: 'ЮВ', dx: 1, dy: 1 },
+  { label: 'Ю', dx: 0, dy: 1 },
+  { label: 'ЮЗ', dx: -1, dy: 1 },
+  { label: 'З', dx: -1, dy: 0 },
+  { label: 'СЗ', dx: -1, dy: -1 },
+] as const;
+/** Top-left cell and size of a token's footprint. */
+function footCells(battle: Battle, actor: ActorId) {
+  const p = battle.positions[actor] ?? { x: 0, y: 0 };
+  const f = battle.footprints[actor] ?? { width: 1, height: 1 };
+  return { c0: Math.round(p.x - f.width / 2), r0: Math.round(p.y - f.height / 2), ...f };
+}
+function barricadeNear(battle: Battle, actor: ActorId, col: number, row: number) {
+  const { c0, r0, width, height } = footCells(battle, actor);
+  return col >= c0 - 1 && col <= c0 + width && row >= r0 - 1 && row <= r0 + height;
+}
+/** «Поставить щит баррикадой» (ruling 193): a side of the token and the cover height. */
+function ShieldDeploy(props: {
+  battle: Battle;
+  actor: ActorId;
+  weapon: WeaponId;
+  name: string;
+  canAct: boolean;
+  onDeploy: (weapon: WeaponId, col: number, row: number, height: CoverHeight) => void;
+}) {
+  const [dir, setDir] = useState(2);
+  const [height, setHeight] = useState<CoverHeight | ''>('');
+  const { c0, r0, width, height: h } = footCells(props.battle, props.actor);
+  const d = DIRECTIONS[dir]!;
+  const col = d.dx < 0 ? c0 - 1 : d.dx > 0 ? c0 + width : c0;
+  const row = d.dy < 0 ? r0 - 1 : d.dy > 0 ? r0 + h : r0;
+  return (
+    <div className="weapon-actions">
+      <div>
+        <strong>{props.name}</strong>
+        <span className="muted small">
+          {' '}
+          · баррикадой: ОБ {barricadeShield(props.battle, props.weapon)?.ob}
+        </span>
+      </div>
+      <div className="row">
+        <select
+          aria-label="Сторона щита"
+          value={dir}
+          onChange={(e) => setDir(Number(e.target.value))}
+        >
+          {DIRECTIONS.map((x, i) => (
+            <option key={x.label} value={i}>
+              {x.label}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Высота укрытия"
+          title="Высоту укрытия определяет ведущий"
+          value={height}
+          onChange={(e) => setHeight(e.target.value as CoverHeight | '')}
+        >
+          <option value="">высота (ГМ)</option>
+          <option value="low">низкое</option>
+          <option value="medium">среднее</option>
+          <option value="high">высокое</option>
+        </select>
+        <button
+          type="button"
+          disabled={!props.canAct || !height}
+          onClick={() => height && props.onDeploy(props.weapon, col, row, height)}
+        >
+          Поставить баррикадой <span className="muted small">СД</span>
+        </button>
+      </div>
+    </div>
+  );
+}
 
 type TurnInfo = ReturnType<typeof TurnInfoFn>;
 
@@ -943,6 +1024,9 @@ export function ActionsPanel(props: {
   onTake: (weapon: WeaponId) => void;
   onDrop: (weapon: WeaponId) => void;
   onPickUp: (weapon: WeaponId) => void;
+  /** Ruling 193: set a shield up as a barricade in a cell next to the actor. */
+  onDeployShield?: (weapon: WeaponId, col: number, row: number, height: CoverHeight) => void;
+  onRemoveBarricade?: (weapon: WeaponId, mode: 'take' | 'topple') => void;
   onExtract?: (weapon: WeaponId) => void;
   /** «Первоклассный стрелок»: an aim as the Free Action, once a fight. */
   onFreeAim?: (type: 'quick-aim' | 'careful-aim') => void;
@@ -1128,15 +1212,25 @@ export function ActionsPanel(props: {
                 ·{' '}
                 {held
                   ? 'в руках'
-                  : weaponDropped(props.battle, w.id)
-                    ? 'на полу'
-                    : weaponHanging(props.battle, w.id)
-                      ? 'висит на ремне'
-                      : 'убрано'}
+                  : props.battle.barricades?.[w.id]
+                    ? 'стоит баррикадой'
+                    : weaponDropped(props.battle, w.id)
+                      ? 'на полу'
+                      : weaponHanging(props.battle, w.id)
+                        ? 'висит на ремне'
+                        : 'убрано'}
               </span>
             </div>
             <div className="row">
-              {held ? (
+              {props.battle.barricades?.[w.id] ? (
+                <button
+                  type="button"
+                  disabled={!props.canAct}
+                  onClick={() => props.onRemoveBarricade?.(w.id, 'take')}
+                >
+                  Снять щит в руки <span className="muted small">{pickUpCost(props.battle)}</span>
+                </button>
+              ) : held ? (
                 <button type="button" disabled={!props.canAct} onClick={() => props.onDrop(w.id)}>
                   {w.sling ? 'Отпустить на ремень' : 'Бросить на пол'}{' '}
                   <span className="muted small">СД</span>
@@ -1156,6 +1250,40 @@ export function ActionsPanel(props: {
           </div>
         );
       })}
+      {props.onDeployShield &&
+        all
+          .filter((w) => weaponInHand(props.battle, w.id) && barricadeShield(props.battle, w.id))
+          .map((w) => (
+            <ShieldDeploy
+              key={`shield-${w.id}`}
+              battle={props.battle}
+              actor={props.actor}
+              weapon={w.id}
+              name={w.name}
+              canAct={props.canAct}
+              onDeploy={props.onDeployShield!}
+            />
+          ))}
+      {props.onRemoveBarricade &&
+        Object.entries(props.battle.barricades ?? {})
+          .filter(([, x]) => barricadeNear(props.battle, props.actor, x.col, x.row))
+          .map(([id, x]) => (
+            <div key={`bar-${id}`} className="weapon-actions">
+              <div>
+                <strong>{x.label}</strong>
+                <span className="muted small"> · баррикада рядом, ОБ {x.ob}</span>
+              </div>
+              <div className="row">
+                <button
+                  type="button"
+                  disabled={!props.canAct}
+                  onClick={() => props.onRemoveBarricade!(id, 'topple')}
+                >
+                  Повалить <span className="muted small">СД</span>
+                </button>
+              </div>
+            </div>
+          ))}
       {ranged.length > 0 && <h3>Перезарядка</h3>}
       {ranged.map((w) => {
         const st = state(w.id);

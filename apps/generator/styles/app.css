@@ -4149,3 +4149,67 @@ summary {
     font-size: 23pt;
   }
 }
+
+/* Мастерская оружия (решение 194) */
+.workshop-view .feature-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 360px);
+  gap: 1.5rem;
+  align-items: start;
+}
+.workshop-view .feature-summary {
+  position: sticky;
+  top: 1rem;
+}
+.workshop-found {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.6rem 0 1rem;
+}
+.workshop-found button.is-active {
+  outline: 2px solid currentColor;
+}
+.workshop-mods {
+  border: 0;
+  padding: 0;
+  margin: 1rem 0 0;
+}
+.workshop-mods .check-row {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.workshop-mods .check-row input {
+  flex: none;
+  order: 0;
+  margin-top: 0.2rem;
+}
+.workshop-mods .check-row span {
+  order: 1;
+}
+.workshop-profile {
+  margin: 0.6rem 0;
+}
+.workshop-notes {
+  margin: 0.3rem 0 0.8rem;
+  padding-left: 1.1rem;
+}
+.workshop-saved {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+@media (max-width: 760px) {
+  .workshop-view .feature-layout {
+    grid-template-columns: 1fr;
+  }
+  .workshop-view .feature-summary {
+    position: static;
+  }
+}

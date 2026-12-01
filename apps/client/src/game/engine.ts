@@ -88,6 +88,7 @@ import {
   resolvePostDamage,
   resolveProtectionDamage,
   resolveRangedAttack,
+  resolveRange,
   resolveWoundAwareAction,
   resolveWoundRoundEnd,
   resolveStabilization,
@@ -113,6 +114,10 @@ import {
   planRoute,
   placementProblemFor,
   sceneGeometry,
+  battleMap,
+  barricadeObstacleId,
+  occupiedCells,
+  type Barricade,
   tokenConflicts,
   weaponOf,
   type ActorId,
@@ -258,7 +263,18 @@ export interface EngineState {
   /** Smoke clouds (ruling 146): −20 to НС in, from or through them. */
   smokes?: { id: string; x: number; y: number; r: number; untilRound: number }[];
   /** «ЭМИ (Х)» fields (ruling 186): centre, radius, the к10 roll and the round it was made. */
-  emis?: { id: string; x: number; y: number; r: number; roll: number; fromRound: number }[];
+  /** Weapons whose «Символ Святости» already cancelled the fight's first jam (ruling 194). */
+  jamSpared?: Record<WeaponId, true>;
+  emis?: {
+    id: string;
+    x: number;
+    y: number;
+    r: number;
+    roll: number;
+    fromRound: number;
+    /** Mechanicus took its allies out of the field with a ТехЮз +20 test (ruling 192). */
+    sparesSide?: 'a' | 'b';
+  }[];
   /** «Частичное опутывание» (ruling 161): the caught body part and the СКР before it. */
   partial?: Record<string, { zone: 'arm' | 'torso' | 'head'; skr?: number }>;
   /** «Пена / Пенокрит (Х ОБ)» (ruling 162): +Х ОБ while the entanglement holds. */
@@ -975,7 +991,7 @@ function reactionContext(
   const emiArmour =
     b.positions[command.target] &&
     powerArmoured(b, command.target) &&
-    emiLevelAt(b, state, posOf(b, command.target)) >= 1
+    emiLevelFor(b, state, command.target) >= 1
       ? [{ id: `${command.id}:emi-armour`, value: -20, reason: 'ЭМИ: силовая броня' }]
       : [];
   const mods = [
@@ -1009,6 +1025,13 @@ function parryRequest(
   const melee = state.wounds.combat.melee!;
   const weaponId = melee.actors[command.target]?.weaponId;
   const weapon = weaponId ? melee.weapons[weaponId] : undefined;
+  // Workshop (ruling 194): «Заплечный мотор» — parries −5.
+  for (const e of (weaponId ? weaponOf(b, weaponId)?.combat : null) ?? [])
+    if (e.kind === 'parry')
+      extra = [
+        ...extra,
+        { id: `${command.id}:mod-parry`, value: e.value, reason: 'Дополнение оружия' },
+      ];
   if (!weapon || !weapon.held || weapon.template.profile.family === 'natural')
     throw new Error('Парировать нечем: у цели нет оружия ближнего боя в руке');
   const options = parryOptions({
@@ -1703,7 +1726,43 @@ function resolveHit(
         fromRound: state.wounds.combat.session.roundNumber,
       },
     ];
+    // Mechanicus can take its allies out of the field: ТехЮз +20 (ruling 192).
+    const attacker = combatant(b, command.actor).character;
+    if ((attacker.factions ?? []).some((f) => f.trim().toLowerCase() === 'механикус')) {
+      const skill = attacker.skills.find((x) => x.name.toLowerCase().startsWith('технология'));
+      const bonus =
+        skill?.bonus ??
+        ask(command, {
+          key: `emi-techuse:${command.actor}`,
+          text: `${attacker.name}: нет навыка «Технология (ТехЮз)». Какой штраф к тесту? (решение 49)`,
+          min: -60,
+          max: 0,
+        });
+      const src = { kind: 'weapon-property', id: 'Свойства оружия: ЭМИ — ТехЮз +20' };
+      const check = resolveCheck(
+        {
+          baseValue: attacker.characteristics.ИН.value,
+          finalSuper: attacker.characteristics.ИН.super,
+          context: {
+            ...context(state.wounds.combat, command.actor),
+            modifiers: [
+              {
+                id: `${command.id}:emi-techuse`,
+                value: 20 + bonus,
+                source: src,
+                provenance: { source: src, reason: 'ЭМИ: исключить союзников (ТехЮз +20)' },
+              },
+            ],
+          },
+        },
+        rng,
+      ).result;
+      logs.push({ type: 'emi-techuse', check });
+      const side = b.roster[command.actor]?.side;
+      if (check.outcome === 'success' && side) state.emis.at(-1)!.sparesSide = side;
+    }
     logs.push({ type: 'emi', roll, radius: emi.value, stage: emiStage(roll) });
+    if (emiStage(roll) >= 1) machineEmi(b, state, command, state.emis.at(-1)!, rng, logs);
   }
   // «Дуга (Х/Y)» (ruling 182): every damage die of Х or more sends a 45° arc from the target
   // onwards along the blow, Y m long: 3к10 Э into the joints, «Шоковое», «ЭМИ (1)»; dodge allowed.
@@ -2589,6 +2648,7 @@ export function attackWeapon(b: Battle, weaponId: WeaponId): BattleWeapon | null
     owner,
     name: 'Кулаки',
     arsenal: FISTS,
+    combat: [],
     capacity: null,
     sling: false,
     count: 1,
@@ -2741,7 +2801,7 @@ export function coverFor(b: Battle, attacker: ActorId, target: ActorId, state = 
     to = posOf(b, target);
   const found: { id: string; label: string; ob: number; zones: Zone[] }[] = [];
   const left = (id: string, ob: number) => Math.max(0, ob - (state.coverLoss?.[id] ?? 0));
-  for (const o of b.map.obstacles) {
+  for (const o of battleMap(b).obstacles) {
     if (!o.coverOb) continue;
     // Right next to the target: the target's cell touches the obstacle (also diagonally).
     const tx = Math.floor(to.x),
@@ -2778,7 +2838,7 @@ export function coverFor(b: Battle, attacker: ActorId, target: ActorId, state = 
         : c.kind === 'door'
           ? (b.map.walls.find((w) => w.id === b.map.doors.find((d) => d.id === c.id)?.wallId)?.ob ??
             0)
-          : (b.map.obstacles.find((o) => o.id === c.id)?.coverOb ?? 0);
+          : (battleMap(b).obstacles.find((o) => o.id === c.id)?.coverOb ?? 0);
     found.push({ id: c.id, label: c.label, ob: left(c.id, ob), zones: COVER_ZONES.high });
   }
   return found.sort((x, y) => y.ob - x.ob)[0] ?? null;
@@ -3168,16 +3228,27 @@ export function activeEmis(b: Battle, state = getEngine(b)) {
     .filter((f) => f.stage >= 1);
 }
 /** The strongest EMI effect at a point (several fields do not add up, the highest acts). */
-export function emiLevelAt(b: Battle, state: EngineState, p: { x: number; y: number }): number {
+export function emiLevelAt(
+  b: Battle,
+  state: EngineState,
+  p: { x: number; y: number },
+  side?: 'a' | 'b',
+): number {
   return Math.min(
     3,
     Math.max(
       0,
       ...activeEmis(b, state)
         .filter((f) => Math.hypot(p.x - f.x, p.y - f.y) <= f.r + 1e-9)
+        .filter((f) => !side || f.sparesSide !== side)
         .map((f) => f.stage),
     ),
   );
+}
+/** The EMI stage acting on a character (its position; fields sparing its side skipped). */
+export function emiLevelFor(b: Battle, state: EngineState, actor: ActorId): number {
+  if (!b.positions[actor]) return 0;
+  return emiLevelAt(b, state, posOf(b, actor), b.roster[actor]?.side);
 }
 /**
  * A weapon EMI disturbs (ruling 186): ranged, not «Примитивное» and not mechanical — mechanical
@@ -3189,6 +3260,73 @@ export function emiSensitive(w: ArsenalWeapon, traits: readonly WeaponTraitRefer
     return false;
   return weaponKind(w) === 'ranged';
 }
+/** «Машина (Х)» in the character's traits (its rating, or 0 without one); null — not a machine. */
+export function machineTrait(b: Battle, actor: ActorId): number | null {
+  const m = /машина\s*(?:\((\d+)\))?/i.exec(combatant(b, actor).character.traits ?? '');
+  return m ? Number(m[1] ?? 0) : null;
+}
+/**
+ * «ЭМИ» on a «Машина (Х)» (ruling 192): as «Шоковое (1)» — a ВН −10 test; a failure stuns for
+ * the degrees of failure and adds as many degrees of fatigue.
+ */
+function machineEmi(
+  b: Battle,
+  state: EngineState,
+  command: AttackCommand,
+  field: NonNullable<EngineState['emis']>[number],
+  rng: DiceSource,
+  logs: unknown[],
+) {
+  for (const id of actorIds(b)) {
+    if (!b.positions[id] || machineTrait(b, id) === null) continue;
+    if (state.wounds.actors[id]?.life.status !== 'ALIVE') continue;
+    if (field.sparesSide && b.roster[id]?.side === field.sparesSide) continue;
+    const p = posOf(b, id);
+    if (Math.hypot(p.x - field.x, p.y - field.y) > field.r + 1e-9) continue;
+    const vn = combatant(b, id).character.characteristics.ВН;
+    const gm = { kind: 'weapon-property', id: 'Свойства оружия: ЭМИ — Машина' };
+    const check = resolveCheck(
+      {
+        baseValue: vn.value,
+        finalSuper: vn.super,
+        context: {
+          ...context(state.wounds.combat, id, command.actor),
+          modifiers: [
+            {
+              id: `${command.id}:emi-machine:${id}`,
+              value: -10,
+              source: gm,
+              provenance: { source: gm, reason: 'ЭМИ по Машине: как Шоковое (1)' },
+            },
+          ],
+        },
+      },
+      rng,
+    ).result;
+    logs.push({ type: 'emi-machine', actor: id, check });
+    if (check.outcome === 'success') continue;
+    const degrees = Math.max(1, check.failureDegrees ?? 1);
+    const session = applyStunned(state.wounds.combat.session, {
+      id: `${command.id}:emi-machine:${id}`,
+      actor: ref(id),
+      source: gm,
+      provenance: { source: gm, reason: 'ЭМИ по Машине: провал теста ВН' },
+      durationRounds: degrees,
+    }).result;
+    const runtime = state.wounds.combat.actors[id]!;
+    state.wounds = {
+      ...state.wounds,
+      combat: {
+        ...state.wounds.combat,
+        session,
+        actors: {
+          ...state.wounds.combat.actors,
+          [id]: { ...runtime, fatigue: runtime.fatigue + degrees },
+        },
+      },
+    };
+  }
+}
 /** The character wears power armour (an Arsenal item of the «Силовая броня» sheet). */
 export function powerArmoured(b: Battle, actor: ActorId): boolean {
   return combatant(b, actor).character.armourItems.some(
@@ -3198,7 +3336,7 @@ export function powerArmoured(b: Battle, actor: ActorId): boolean {
 /** «ЭМИ» (ruling 191): a power armour wearer in a field moves with СКР − 3 (at least 0.5). */
 export function emiMovement(b: Battle, state: EngineState, actor: ActorId, distance: number) {
   if (!b.positions[actor] || !powerArmoured(b, actor)) return distance;
-  if (emiLevelAt(b, state, posOf(b, actor)) < 1) return distance;
+  if (emiLevelFor(b, state, actor) < 1) return distance;
   const skr = state.wounds.combat.actors[actor]?.movement ?? 0;
   if (skr <= 0) return distance;
   return Number(((distance * Math.max(0.5, skr - 3)) / skr).toFixed(2));
@@ -3668,7 +3806,7 @@ function resolveAttack(
   const plain =
     weaponKind(selected.arsenal!) === 'melee' &&
     b.positions[command.actor] &&
-    emiLevelAt(b, state, posOf(b, command.actor)) >= 2
+    emiLevelFor(b, state, command.actor) >= 2
       ? plainCounterpart(selected.arsenal!)
       : null;
   const arsenalWeapon = plain ?? selected.arsenal!;
@@ -3959,7 +4097,7 @@ function resolveAttack(
   // «ЭМИ» (rulings 186, 191): a technological ranged weapon in a field — −10 / −20, a dead zone —
   // no shot; a power armour wearer's attacks — −20. One penalty: the strongest acts.
   {
-    const level = b.positions[command.actor] ? emiLevelAt(b, state, posOf(b, command.actor)) : 0;
+    const level = emiLevelFor(b, state, command.actor);
     const tech = kind === 'ranged' && emiSensitive(arsenalWeapon, traits);
     if (tech && level >= 3)
       throw new Error('Мёртвая зона ЭМИ: технологическое оружие не работает (решение 186)');
@@ -4138,6 +4276,62 @@ function resolveAttack(
     : {};
   if (command.charge && kind !== 'melee' && !command.fireCharge)
     throw new Error('Натиск — только с оружием ближнего боя');
+  // Workshop attachments and pattern in combat (ruling 194).
+  const effects = selected.combat;
+  let workshopMods: { key: string; value: number; reason: string }[] = [];
+  if (kind === 'ranged' && !command.at) {
+    const range = arsenalWeapon.range.meters
+      ? resolveRange(Math.max(0.5, distance), arsenalWeapon.range.meters)
+      : null;
+    const careful = state.wounds.combat.actors[command.actor]?.aim?.type === 'careful';
+    const best = (when: string) =>
+      Math.max(0, ...effects.flatMap((e) => (e.kind === 'bs' && e.when === when ? [e.value] : [])));
+    const always = best('always');
+    if (always) workshopMods.push({ key: 'mod-bs', value: always, reason: 'Прицел: НС' });
+    const hands = best('two-hands');
+    if (hands && !dualRequest.oneHanded && !dual)
+      workshopMods.push({ key: 'mod-hands', value: hands, reason: 'Приклад/рукоять: обе руки' });
+    const close = best('close');
+    if (close && (range?.band === 'short' || range?.band === 'optimal'))
+      workshopMods.push({ key: 'mod-close', value: close, reason: 'Прицел: короткая/оптимальная' });
+    const ignoreRange = effects.find(
+      (e) => e.kind === 'ignore-range' && (!e.fullAimOnly || careful),
+    );
+    if (ignoreRange && range && range.modifier < 0)
+      workshopMods.push({
+        key: 'mod-range',
+        value: -range.modifier,
+        reason: 'Прицел: без штрафа дальности',
+      });
+    if (effects.some((e) => e.kind === 'ignore-speed'))
+      ctx = {
+        ...ctx,
+        modifiers: ctx.modifiers.filter((m) => m.id !== `${command.id}:target-running`),
+      };
+  }
+  if (kind === 'melee')
+    for (const e of effects)
+      if (e.kind === 'ws')
+        workshopMods.push({ key: 'mod-ws', value: e.value, reason: 'Дополнение оружия' });
+  workshopMods = workshopMods.filter((m) => m.value !== 0);
+  if (workshopMods.length) {
+    const src = { kind: 'author-ruling', id: 'Решение 194: мастерская оружия' };
+    ctx = {
+      ...ctx,
+      modifiers: [
+        ...ctx.modifiers,
+        ...workshopMods.map((m) => ({
+          id: `${command.id}:${m.key}`,
+          value: m.value,
+          source: src,
+          provenance: { source: src, reason: m.reason },
+        })),
+      ],
+    };
+  }
+  const spareJam =
+    effects.some((e) => e.kind === 'first-jam-ignored') && !state.jamSpared?.[command.weapon];
+  const mounted = effects.some((e) => e.kind === 'braced');
   // «Огненный натиск»: the long burst is tested with НС+0 — the mode penalty is cancelled.
   if (command.fireCharge) {
     const template = state.wounds.combat.weapons[command.weapon]!.template.profile;
@@ -4389,6 +4583,8 @@ function resolveAttack(
             ? { overheatFrom: 99 }
             : {}),
           distance,
+          ...(spareJam ? { ignoreMalfunction: true } : {}),
+          ...(mounted ? { mounted: true } : {}),
           dodgeable: true,
           ...(defense === 'DODGE'
             ? {
@@ -4442,6 +4638,7 @@ function resolveAttack(
     state.wounds = resolved.state;
     logs.push(resolved.projectionLog, ...resolved.resolution.logs);
     const result = resolved.resolution.result;
+    if (result.malfunctionIgnored) state.jamSpared = { ...state.jamSpared, [command.weapon]: true };
     attack = result;
     degrees = result.check.totalDegrees;
     const blastX = traits.find((t) => t.name === 'Взрыв')?.value;
@@ -7065,6 +7262,8 @@ export function pickUpWeapon(b: Battle, command: { id: string; actor: ActorId; w
     if (state.committed.includes(command.id)) throw new Error('Команда уже исполнена');
     movementGate(state, command.actor);
     const hanging = weaponHanging(b, command.weapon);
+    if (b.barricades?.[command.weapon])
+      throw new Error('Щит стоит баррикадой — его снимают отдельным действием (решение 193)');
     if (state.impaled?.[command.weapon])
       throw new Error('Оружие застряло в ране — его нужно извлечь (решение 119)');
     // Ruling 108: a knocked-out weapon is picked up only next to where it lies.
@@ -7224,6 +7423,151 @@ export function dropWeapon(b: Battle, command: { id: string; actor: ActorId; wea
       ...engineReason(error),
       committed: false,
     });
+    throw error;
+  }
+}
+/**
+ * A shield that can be set up as a barricade (ruling 180/193): «Крепление» and «Зацепы» among
+ * its properties and a readable «Оборонительное». Its cover ОБ is the best zone ОБ of the shield.
+ */
+export function barricadeShield(b: Battle, weapon: WeaponId): { ob: number } | null {
+  const w = weaponOf(b, weapon)?.arsenal;
+  if (!w) return null;
+  const raw = w.properties.map((p) => p.raw.trim().toLowerCase());
+  if (!raw.some((r) => r.startsWith('крепление')) || !raw.some((r) => r.startsWith('зацепы')))
+    return null;
+  const t = weaponTraits(w).traits.find((x) => x.name === 'Оборонительное');
+  const z = t?.text ? shieldZones(t.text) : null;
+  return z ? { ob: Math.max(z.head, z.arms, z.torso, z.legs) } : null;
+}
+/** The cell (by its top-left corner) touches the character's footprint, also diagonally. */
+function cellNextTo(b: Battle, actor: ActorId, col: number, row: number) {
+  const p = posOf(b, actor),
+    f = fpOf(b, actor);
+  const c0 = Math.round(p.x - f.width / 2),
+    r0 = Math.round(p.y - f.height / 2);
+  const inside = col >= c0 && col < c0 + f.width && row >= r0 && row < r0 + f.height;
+  return !inside && col >= c0 - 1 && col <= c0 + f.width && row >= r0 - 1 && row <= r0 + f.height;
+}
+/**
+ * «Установить щит» (ruling 193): for the Free Action the shield in hand stands in a cell next to
+ * the owner as cover with its own ОБ (lost to hits like any cover) and blocks passage; shooting
+ * from behind it is allowed. The cover height is the GM's call.
+ */
+export function deployShield(
+  b: Battle,
+  command: {
+    id: string;
+    actor: ActorId;
+    weapon: WeaponId;
+    col: number;
+    row: number;
+    height: CoverHeight;
+  },
+) {
+  const state = getEngine(b);
+  try {
+    combatant(b, command.actor);
+    if (state.committed.includes(command.id)) throw new Error('Команда уже исполнена');
+    if (!combatStarted(b)) throw new Error('Щит ставят баррикадой в бою');
+    const shield = barricadeShield(b, command.weapon);
+    if (!shield)
+      throw new Error('Баррикадой ставится щит с «Креплением» и «Зацепами» (решение 180)');
+    if (!weaponInHandState(state, command.weapon)) throw new Error('Щит должен быть в руках');
+    if (!cellNextTo(b, command.actor, command.col, command.row))
+      throw new Error('Щит ставится в соседнюю клетку');
+    const { col, row } = command;
+    if (col < 0 || row < 0 || col >= b.map.cols || row >= b.map.rows)
+      throw new Error('Клетка за краем карты');
+    if (occupiedCells(b).has(`${col},${row}`)) throw new Error('Клетка занята');
+    const cell = { x: col + 0.5, y: row + 0.5 };
+    const blocked = footprintGeometryProblem(cell, { width: 1, height: 1 }, sceneGeometry(b));
+    if (blocked) throw new Error(`Сюда щит не встанет: ${blocked}`);
+    movementGate(state, command.actor);
+    const r = coreDropWeapon(state.wounds.combat, {
+      id: command.id,
+      type: 'drop-weapon',
+      actor: ref(command.actor),
+      weaponId: command.weapon,
+      context: context(state.wounds.combat, command.actor),
+    });
+    const next = structuredClone(state);
+    next.wounds = { ...next.wounds, combat: r.state };
+    next.committed.push(command.id);
+    // Cover lost by an earlier stand of this shield does not carry over.
+    if (next.coverLoss) delete next.coverLoss[barricadeObstacleId(command.weapon)];
+    sync(b, next);
+    const label = weaponOf(b, command.weapon)?.name ?? 'Щит';
+    const entry: Barricade = {
+      actor: command.actor,
+      col,
+      row,
+      ob: shield.ob,
+      height: command.height,
+      label,
+    };
+    b.barricades = { ...b.barricades, [command.weapon]: entry };
+    b.sceneRevision += 1;
+    append(b, 'deploy-shield', { command, weaponName: label, ob: shield.ob, committed: true });
+    return { status: 'RESOLVED' as const };
+  } catch (error) {
+    append(b, 'deploy-shield-rejected', { command, ...engineReason(error), committed: false });
+    throw error;
+  }
+}
+/**
+ * Take a barricade shield down (ruling 193), for the Free Action from a cell next to it: «взять»
+ * — the owner takes it back in hand; «повалить» — anyone knocks it over, it lies in its cell.
+ */
+export function removeBarricade(
+  b: Battle,
+  command: { id: string; actor: ActorId; weapon: WeaponId; mode: 'take' | 'topple' },
+) {
+  const state = getEngine(b);
+  try {
+    combatant(b, command.actor);
+    if (state.committed.includes(command.id)) throw new Error('Команда уже исполнена');
+    const bar = b.barricades?.[command.weapon];
+    if (!bar) throw new Error('Этот щит не стоит баррикадой');
+    if (!cellNextTo(b, command.actor, bar.col, bar.row))
+      throw new Error('Нужно стоять рядом со щитом');
+    if (command.mode === 'take' && bar.actor !== command.actor)
+      throw new Error('Взять щит в руки может его владелец; остальные могут его повалить');
+    movementGate(state, command.actor);
+    const combat = state.wounds.combat;
+    const r =
+      command.mode === 'take'
+        ? corePickUpWeapon(combat, {
+            id: command.id,
+            type: 'pick-up-weapon',
+            actor: ref(command.actor),
+            weaponId: command.weapon,
+            context: context(combat, command.actor),
+          })
+        : resolveCombatAction(
+            combat,
+            {
+              id: command.id,
+              type: 'free-action',
+              actor: ref(command.actor),
+              context: context(combat, command.actor),
+            },
+            noDice,
+          );
+    const next = structuredClone(state);
+    next.wounds = { ...next.wounds, combat: r.state };
+    next.committed.push(command.id);
+    sync(b, next);
+    const rest = { ...b.barricades };
+    delete rest[command.weapon];
+    b.barricades = rest;
+    if (command.mode === 'topple')
+      b.loose = { ...b.loose, [command.weapon]: { x: bar.col + 0.5, y: bar.row + 0.5 } };
+    b.sceneRevision += 1;
+    append(b, 'remove-barricade', { command, weaponName: bar.label, committed: true });
+    return { status: 'RESOLVED' as const };
+  } catch (error) {
+    append(b, 'remove-barricade-rejected', { command, ...engineReason(error), committed: false });
     throw error;
   }
 }
@@ -7516,6 +7860,7 @@ export function applyMap(
       cells: cellsOf(positions[id]!, fpOf(b, id)),
     }));
   b.map = map;
+  delete b.barricades;
   b.mapRevision += 1;
   b.doors = initialDoorStates(map);
   b.locks = {};

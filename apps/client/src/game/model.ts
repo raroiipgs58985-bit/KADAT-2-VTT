@@ -8,7 +8,7 @@ import {
   type Footprint,
   type Point,
 } from './grid';
-import { STANDARD_MAP, type MapDocument } from './map';
+import { STANDARD_MAP, type CoverHeight, type MapDocument, type Obstacle } from './map';
 import { emptySnapshotStore, type SnapshotStore } from './snapshots';
 import {
   buildGeometry,
@@ -22,7 +22,8 @@ import {
 } from './geometry';
 import { currentSkr, type CharacterDocument } from './character';
 import { characterFromProfile } from './character-file';
-import { weaponById, withAmmo } from './arsenal';
+import { weaponById, withAmmo, workshop } from './arsenal';
+import type { CombatEffect } from '../../../../packages/canonical-data/src/weapon-mods';
 import type { ArsenalWeapon } from '../../../../packages/canonical-data/src/arsenal';
 /** Any participant of the battle: a character from the library or a profile (step 4). */
 export type ActorId = string;
@@ -48,6 +49,8 @@ export interface BattleWeapon {
   count: number;
   /** Spare magazines carried at the start (ruling 156); null — not tracked. */
   spares: number | null;
+  /** Combat effects of the workshop attachments and pattern (ruling 194). */
+  combat: readonly CombatEffect[];
 }
 /** Participants in initiative-independent order (the order they were added). */
 export const actorIds = (b: Battle): ActorId[] => Object.keys(b.roster);
@@ -63,7 +66,10 @@ export function battleWeapons(b: Battle, owner?: ActorId): BattleWeapon[] {
   const all = actorIds(b).flatMap((id) =>
     combatant(b, id).character.weapons.map((w, i) => {
       // A launcher takes damage, ББ and properties from its ammunition (ruling 167).
-      const arsenal = w.ref ? (withAmmo(weaponById(w.ref), w.ammo) ?? null) : null;
+      const loaded = w.ref ? (withAmmo(weaponById(w.ref), w.ammo) ?? null) : null;
+      // Workshop (ruling 194): the pattern and attachments change the profile.
+      const built = loaded && (w.mods?.length || w.pattern) ? workshop(loaded, w) : null;
+      const arsenal = built?.weapon ?? loaded;
       const ammoName = w.ammo && arsenal && w.ammo !== w.ref ? weaponById(w.ammo)?.name : undefined;
       const weaponId = `${id}:${i}`;
       return {
@@ -75,9 +81,10 @@ export function battleWeapons(b: Battle, owner?: ActorId): BattleWeapon[] {
         // Thrown items: the «magazine» is how many are carried (ruling 154).
         capacity:
           arsenal?.weaponClass === 'Метательное' ? (w.count ?? 1) : (arsenal?.magazine ?? null),
-        sling: !!w.sling,
+        sling: !!w.sling || !!built?.sling,
         count: w.count ?? 1,
         spares: w.spares ?? null,
+        combat: built?.combat ?? [],
       };
     }),
   );
@@ -124,7 +131,49 @@ export interface Battle {
   loose?: Record<WeaponId, { x: number; y: number }>;
   /** Weapons taken from the enemy by «Разоружение» with 5+ degrees: new owner (ruling 114). */
   taken?: Record<WeaponId, ActorId>;
+  /**
+   * Shields set up as a barricade (ruling 193): one cell next to the owner, cover with the
+   * shield's ОБ, blocks passage, shooting from behind it is allowed. Replaced, never mutated.
+   */
+  barricades?: Record<WeaponId, Barricade>;
   log: LogEntry[];
+}
+export interface Barricade {
+  readonly actor: ActorId;
+  readonly col: number;
+  readonly row: number;
+  readonly ob: number;
+  readonly height: CoverHeight;
+  readonly label: string;
+}
+export const barricadeObstacleId = (weapon: WeaponId) => `shield:${weapon}`;
+/**
+ * The applied map with the shields set up as barricades added as obstacles (ruling 193).
+ * The applied map itself stays as the GM made it; the same object comes back while nothing
+ * changes, so caches keyed by it hold.
+ */
+const battleMapCache = new WeakMap<MapDocument, { barricades: object; map: MapDocument }>();
+export function battleMap(b: Battle): MapDocument {
+  const list = Object.entries(b.barricades ?? {});
+  if (!list.length) return b.map;
+  const cached = battleMapCache.get(b.map);
+  if (cached && cached.barricades === b.barricades) return cached.map;
+  const extra: Obstacle[] = list.map(([weapon, x]) => ({
+    id: barricadeObstacleId(weapon),
+    col: x.col,
+    row: x.row,
+    width: 1,
+    height: 1,
+    label: x.label,
+    blocksMovement: true,
+    blocksVision: false,
+    notes: 'Щит, установленный как баррикада',
+    coverOb: x.ob,
+    coverHeight: x.height,
+  }));
+  const map = { ...b.map, obstacles: [...b.map.obstacles, ...extra] };
+  battleMapCache.set(b.map, { barricades: b.barricades!, map });
+  return map;
 }
 export function append(b: Battle, type: string, detail: unknown) {
   b.log.push({ id: b.log.length + 1, type, detail: structuredClone(detail) });
@@ -211,10 +260,11 @@ export function placementProblemFor(
  */
 const geometryCache = new WeakMap<MapDocument, { doors: object; index: GeometryIndex }>();
 export function sceneGeometry(b: Battle): GeometryIndex {
-  const cached = geometryCache.get(b.map);
+  const map = battleMap(b);
+  const cached = geometryCache.get(map);
   if (cached && cached.doors === b.doors) return cached.index;
-  const index = buildGeometry(b.map, b.doors);
-  geometryCache.set(b.map, { doors: b.doors, index });
+  const index = buildGeometry(map, b.doors);
+  geometryCache.set(map, { doors: b.doors, index });
   return index;
 }
 

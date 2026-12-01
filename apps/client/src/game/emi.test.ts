@@ -140,3 +140,62 @@ describe('«Дуга (Х)» with one number (ruling 191)', () => {
     });
   });
 });
+
+describe('«Машина (Х)» and Mechanicus allies under EMI (ruling 192)', () => {
+  const scene = async (attackerFactions: string[]) => {
+    const { arsenal } = await import('./arsenal');
+    const { emptyCharacter } = await import('./character');
+    const arc = arsenal.weapons.find((w) => w.name === 'Дуговой пистолет')!;
+    const b = createBattle([
+      {
+        character: {
+          ...emptyCharacter('m', 'Техножрец'),
+          factions: attackerFactions,
+          weapons: [{ name: arc.name, ref: arc.id }],
+        },
+        side: 'a',
+        at: { x: 5.5, y: 10.5 },
+        id: 'm',
+      },
+      {
+        character: { ...emptyCharacter('s', 'Сервитор'), traits: 'Машина (4)' },
+        side: 'a',
+        at: { x: 9.5, y: 10.5 },
+        id: 's',
+      },
+      { character: emptyCharacter('t', 'Цель'), side: 'b', at: { x: 9.5, y: 11.5 }, id: 't' },
+    ]);
+    startCombat(b, fixedDice('10:9,10:5,10:2'));
+    return b;
+  };
+  it('reads the trait', async () => {
+    const { machineTrait } = await import('./engine');
+    const b = await scene([]);
+    expect(machineTrait(b, 's')).toBe(4);
+    expect(machineTrait(b, 't')).toBeNull();
+  });
+  it('a field spares the side the Mechanicus took out of it', async () => {
+    const { emiLevelFor } = await import('./engine');
+    const b = await scene(['Механикус']);
+    const round = getEngine(b).wounds.combat.session.roundNumber;
+    getEngine(b).emis = [
+      { id: 'f', x: 9.5, y: 11, r: 2, roll: 5, fromRound: round, sparesSide: 'a' },
+    ];
+    expect(emiLevelFor(b, getEngine(b), 's')).toBe(0);
+    expect(emiLevelFor(b, getEngine(b), 't')).toBe(2);
+  });
+  it('a machine in the impulse failing ВН −10 is stunned and tired by the degrees', async () => {
+    const { attack } = await import('./engine');
+    const b = await scene([]);
+    let hundreds = 0;
+    const out = attack(
+      b,
+      { ...shot, actor: 'm', target: 't', weapon: 'm:0' },
+      { roll: (sides: number) => (sides === 100 ? (hundreds++ === 0 ? 5 : 99) : 5) },
+    );
+    const entry = JSON.stringify(b.log.at(-1));
+    expect(out).toBeDefined();
+    expect(entry).toContain('emi-machine');
+    expect(getEngine(b).wounds.combat.actors['s']!.fatigue).toBeGreaterThan(0);
+  });
+});

@@ -18,6 +18,10 @@
       "ADEPTUS MECHANICUS / MACHINE REGISTRUM",
       "Технический формуляр · компоненты и компоновка",
     ],
+    workshop: [
+      "ADEPTUS MECHANICUS / ARMORIUM",
+      "Мастерская оружия · паттерны и дополнения Арсенала",
+    ],
   };
   let current = "character";
   const saveStates = new Map();

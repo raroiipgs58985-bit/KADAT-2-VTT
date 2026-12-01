@@ -1,0 +1,208 @@
+// Мастерская оружия (решение 194): базовое оружие Арсенала + паттерн + дополнения.
+// Расчёт делает общий модуль правил (src/catalogs/arsenal-workshop.js, собирается из
+// packages/canonical-data); собранное оружие уходит в VTT вместе с персонажем.
+(() => {
+  'use strict';
+  if (typeof document === 'undefined') return;
+  const W = window.KadatWorkshop;
+  if (!W) return;
+  const U = window.KadatUI;
+  const esc = U.escape;
+  const KEY = 'kadat.workshop.v1';
+  const state = { query: '', baseId: null, pattern: '', mods: [], name: '', saved: [] };
+  const refs = {};
+
+  function load() {
+    try {
+      const v = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+      if (v && Array.isArray(v.saved))
+        state.saved = v.saved.filter(
+          (s) => s && typeof s.ref === 'string' && Array.isArray(s.mods),
+        );
+    } catch {
+      /* пустое хранилище — начинаем с нуля */
+    }
+  }
+  function persist() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify({ saved: state.saved }));
+    } catch {
+      /* без хранилища список живёт до перезагрузки */
+    }
+  }
+
+  function profile(w) {
+    const rof = w.rof
+      ? [w.rof.single, w.rof.short, w.rof.long].map((x) => x ?? '-').join('/')
+      : '—';
+    const rows = [
+      ['Класс', w.weaponClass],
+      ['Дальность', w.range.meters !== null ? `${w.range.meters} м` : w.range.text || '—'],
+      ['Р/о', rof],
+      ['Урон', w.damageText || '—'],
+      ['ББ', w.penetration ?? '—'],
+      ['Магазин', w.magazine ?? '—'],
+      ['Перезарядка', w.reload?.text ?? '—'],
+      ['Масса', w.mass.kg !== null ? `${w.mass.kg} кг` : w.mass.text || '—'],
+    ];
+    return `<dl class="record-facts workshop-profile">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(String(v))}</dd></div>`).join('')}</dl><div class="tags">${U.tags(w.properties.map((p) => p.raw))}</div>`;
+  }
+  const effectText = (e) =>
+    e.kind === 'bs'
+      ? `НС +${e.value}${e.when === 'two-hands' ? ' (обе руки)' : e.when === 'close' ? ' (короткая и оптимальная)' : ''}`
+      : e.kind === 'ws'
+        ? `ББ-атаки ${e.value > 0 ? '+' : ''}${e.value}`
+        : e.kind === 'parry'
+          ? `Парирование ${e.value > 0 ? '+' : ''}${e.value}`
+          : e.kind === 'ignore-speed'
+            ? 'Без штрафа за скорость цели'
+            : e.kind === 'ignore-range'
+              ? e.fullAimOnly
+                ? 'Без штрафа дальности при тщательном прицеливании'
+                : 'Без штрафа дальности'
+              : e.kind === 'first-jam-ignored'
+                ? 'Первая осечка в бою не происходит'
+                : 'Закреплено на опоре';
+
+  function render() {
+    const base = state.baseId ? W.weaponById(state.baseId) : null;
+    const found = state.query.trim() ? W.search(state.query, 30) : [];
+    let built = null,
+      error = null;
+    if (base)
+      try {
+        built = W.build(base, state.mods, state.pattern || null);
+      } catch (e) {
+        error = e.message;
+      }
+    const patterns = base ? W.patternsFor(base) : [];
+    const mods = base ? W.attachmentsFor(base) : [];
+    refs.stage.innerHTML = `
+      <header class="stage-heading"><div class="stage-index">I</div><div><p class="stage-kicker">ARMORIUM</p><h2>Базовое оружие</h2><p>Найдите оружие Арсенала; паттерны и дополнения предлагаются только подходящие.</p></div></header>
+      <label>Поиск по Арсеналу<input id="ws-query" value="${esc(state.query)}" placeholder="Лазган, стаб-пистолет, цепной меч…" autocomplete="off"></label>
+      ${found.length ? `<div class="workshop-found">${found.map((w) => `<button type="button" class="secondary${w.id === state.baseId ? ' is-active' : ''}" data-ws-base="${esc(w.id)}">${esc(w.name)} <small>${esc(w.sheet)} · ${esc(w.weaponClass)}</small></button>`).join('')}</div>` : ''}
+      ${
+        base
+          ? `<header class="stage-heading"><div class="stage-index">II</div><div><p class="stage-kicker">MODIFICATIO</p><h2>${esc(base.name)}</h2><p>Установку модулей (тест ТехЮз со штрафом редкости) решает ведущий.</p></div></header>
+      <label>Название<input id="ws-name" value="${esc(state.name)}" placeholder="${esc(base.name)}"></label>
+      <label>Паттерн<select id="ws-pattern"><option value="">— без паттерна —</option>${patterns.map((p) => `<option value="${esc(W.patternId(p))}"${W.patternId(p) === state.pattern ? ' selected' : ''}>${esc(p.name)}${p.rarity !== null ? ` (редкость +${p.rarity})` : ''}</option>`).join('')}</select></label>
+      <fieldset class="workshop-mods"><legend>Дополнения</legend>${
+        mods
+          .map(
+            (a) =>
+              `<label class="check-row"><input type="checkbox" data-ws-mod="${esc(a.name)}"${state.mods.includes(a.name) ? ' checked' : ''}><span><strong>${esc(a.name)}</strong> <small>${esc(a.group ?? '')}${a.rarity !== null ? ` · редкость ${a.rarity}` : ''}${a.mass && a.mass !== '-' ? ` · ${esc(a.mass)} кг` : ''}</small><br><small class="muted">${esc(a.effect)}</small></span></label>`,
+          )
+          .join('') || '<p class="muted">Подходящих дополнений нет.</p>'
+      }</fieldset>`
+          : ''
+      }`;
+    refs.summary.innerHTML = built
+      ? `<span class="card-eyebrow">ИТОГОВЫЙ ПРОФИЛЬ</span><h3>${esc(state.name || base.name)}</h3>${profile(built.weapon)}
+        ${built.combat.length ? `<h4>В бою</h4><div class="tags">${U.tags(built.combat.map(effectText))}</div>` : ''}
+        ${built.sling ? '<p class="small-note">На цепи: выбитое оружие повисает (возврат за СД).</p>' : ''}
+        ${built.notes.length ? `<h4>Заметки</h4><ul class="workshop-notes">${built.notes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+        ${built.open.length ? `<div class="message warning"><strong>Пока не в расчёте (ждёт решения автора):</strong><ul>${built.open.map((o) => `<li>${esc(o.item)}: ${esc(o.what)}</li>`).join('')}</ul></div>` : ''}
+        <button type="button" id="ws-save">Сохранить в оружейную</button>`
+      : error
+        ? `<div class="message error">${esc(error)}</div>`
+        : '<p class="muted">Выберите базовое оружие.</p>';
+    refs.saved.innerHTML = `<h3>Оружейная <span class="badge">${state.saved.length}</span></h3><p class="small-note">Это оружие уйдёт в KADAT VTT вместе с персонажем («В KADAT VTT» в досье).</p>${
+      state.saved
+        .map(
+          (s, i) =>
+            `<article class="workshop-saved"><div><strong>${esc(s.name)}</strong><br><small>${esc(W.weaponById(s.ref)?.name ?? s.ref)}${s.pattern ? ` · паттерн ${esc(s.pattern.split(':').slice(1).join(':'))}` : ''}${s.mods.length ? ` · ${esc(s.mods.join(', '))}` : ''}</small></div><div><button type="button" class="quiet" data-ws-edit="${i}">Изменить</button><button type="button" class="quiet" data-ws-remove="${i}">Убрать</button></div></article>`,
+        )
+        .join('') || '<p class="muted">Пусто.</p>'
+    }`;
+  }
+
+  function buildShell() {
+    const footer = document.querySelector('.page-footer');
+    if (!footer || document.querySelector('#workshop-view')) return;
+    const section = document.createElement('section');
+    section.id = 'workshop-view';
+    section.className = 'builder-view workshop-view hidden';
+    section.innerHTML = `<div class="panel dossier-form"><div class="feature-layout"><div id="workshop-stage"></div><aside id="workshop-summary" class="feature-summary" aria-label="Итоговый профиль оружия"></aside></div></div><section id="workshop-saved" class="panel dossier-section"></section>`;
+    footer.insertAdjacentElement('beforebegin', section);
+    refs.section = section;
+    refs.stage = section.querySelector('#workshop-stage');
+    refs.summary = section.querySelector('#workshop-summary');
+    refs.saved = section.querySelector('#workshop-saved');
+    section.addEventListener('input', (e) => {
+      if (e.target.id === 'ws-query') {
+        state.query = e.target.value;
+        render();
+        const q = section.querySelector('#ws-query');
+        q.focus();
+        q.setSelectionRange(q.value.length, q.value.length);
+      } else if (e.target.id === 'ws-name') {
+        state.name = e.target.value;
+        refs.summary.querySelector('h3') &&
+          (refs.summary.querySelector('h3').textContent =
+            state.name || W.weaponById(state.baseId)?.name || '');
+      }
+    });
+    section.addEventListener('change', (e) => {
+      if (e.target.id === 'ws-pattern') state.pattern = e.target.value;
+      else if (e.target.dataset.wsMod) {
+        const name = e.target.dataset.wsMod;
+        state.mods = e.target.checked
+          ? [...state.mods, name]
+          : state.mods.filter((m) => m !== name);
+      } else return;
+      render();
+    });
+    section.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.wsBase) {
+        state.baseId = b.dataset.wsBase;
+        state.pattern = '';
+        state.mods = [];
+        state.name = '';
+      } else if (b.id === 'ws-save') {
+        const base = W.weaponById(state.baseId);
+        state.saved.push({
+          name: state.name.trim() || base.name,
+          ref: state.baseId,
+          mods: [...state.mods],
+          ...(state.pattern ? { pattern: state.pattern } : {}),
+        });
+        persist();
+        U.announce('Оружие сохранено в оружейную');
+      } else if (b.dataset.wsRemove !== undefined) {
+        state.saved.splice(Number(b.dataset.wsRemove), 1);
+        persist();
+      } else if (b.dataset.wsEdit !== undefined) {
+        const [s] = state.saved.splice(Number(b.dataset.wsEdit), 1);
+        persist();
+        Object.assign(state, {
+          baseId: s.ref,
+          mods: s.mods,
+          pattern: s.pattern ?? '',
+          name: s.name,
+          query: W.weaponById(s.ref)?.name ?? '',
+        });
+      } else return;
+      render();
+    });
+  }
+
+  load();
+  buildShell();
+  render();
+  window.KadatModes.register('workshop', {
+    title: 'Мастерская оружия',
+    show(active) {
+      refs.section.classList.toggle('hidden', !active);
+    },
+  });
+  // Для выгрузки в VTT: собранное оружие с базой, паттерном и дополнениями.
+  window.KadatWorkshopArmory = () =>
+    state.saved.map((s) => ({
+      name: s.name,
+      ref: s.ref,
+      mods: [...s.mods],
+      ...(s.pattern ? { pattern: s.pattern } : {}),
+    }));
+})();

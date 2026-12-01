@@ -688,6 +688,23 @@ export function describeEntry(
         summary: d.sling ? 'Отпущено и повисло на ремне (СД).' : 'Оружие брошено на пол (СД).',
         tone: 'info',
       };
+    case 'deploy-shield':
+      return {
+        ...base,
+        title: `${name((d.command as { actor: string }).actor)} ставит ${String(d.weaponName)} баррикадой`,
+        summary: `Укрытие ОБ ${String(d.ob)} в соседней клетке, проход закрыт (СД, решение 193).`,
+        tone: 'info',
+      };
+    case 'remove-barricade':
+      return {
+        ...base,
+        title: `${name((d.command as { actor: string }).actor)} ${(d.command as { mode: string }).mode === 'take' ? 'берёт в руки' : 'валит'} ${String(d.weaponName)}`,
+        summary:
+          (d.command as { mode: string }).mode === 'take'
+            ? 'Баррикада снята, щит в руках.'
+            : 'Баррикада повалена — щит лежит на полу.',
+        tone: 'info',
+      };
     case 'pick-up-weapon':
       return {
         ...base,
@@ -698,6 +715,8 @@ export function describeEntry(
     case 'pick-up-weapon-rejected':
     case 'take-weapon-rejected':
     case 'drop-weapon-rejected':
+    case 'deploy-shield-rejected':
+    case 'remove-barricade-rejected':
       return { ...base, title: 'Не удалось', summary: String(d.reason), tone: 'warning' };
     case 'turn-action-rejected':
       return {
