@@ -32,6 +32,7 @@ import {
   deployShield,
   removeBarricade,
   toggleStock,
+  plasmaStandard,
   type TurnActionCommand,
   addCombatant,
   removeCombatant,
@@ -75,6 +76,7 @@ type Step =
     }
   | { type: 'deploy-shield'; command: Parameters<typeof deployShield>[1] }
   | { type: 'toggle-stock'; command: Parameters<typeof toggleStock>[1] }
+  | { type: 'plasma-standard'; command: Parameters<typeof plasmaStandard>[1]; rolls: DiceRoll[] }
   | { type: 'remove-barricade'; command: Parameters<typeof removeBarricade>[1] }
   | { type: 'footprint'; actor: ActorId; footprint: Footprint }
   | {
@@ -249,6 +251,14 @@ export function exportReplay(b: Battle): Replay {
       const r = entry.detail as { command: never };
       steps.push({ type: entry.type, command: r.command });
     }
+    if (entry.type === 'plasma-standard') {
+      const r = entry.detail as { command: Parameters<typeof plasmaStandard>[1]; rolls: number[] };
+      steps.push({
+        type: 'plasma-standard',
+        command: r.command,
+        rolls: r.rolls.map((value) => ({ sides: 100, value })),
+      });
+    }
     if (entry.type === 'turn-action') {
       const r = entry.detail as { command: TurnActionCommand; rolls?: DiceRoll[] };
       steps.push({ type: 'turn-action', command: r.command, rolls: r.rolls ?? [] });
@@ -405,6 +415,7 @@ export function importReplay(value: unknown): Battle {
     else if (step.type === 'pick-up-weapon') pickUpWeapon(b, step.command);
     else if (step.type === 'deploy-shield') deployShield(b, step.command);
     else if (step.type === 'toggle-stock') toggleStock(b, step.command);
+    else if (step.type === 'plasma-standard') plasmaStandard(b, step.command, dice(step.rolls));
     else if (step.type === 'remove-barricade') removeBarricade(b, step.command);
     else if (step.type === 'turn-action') turnAction(b, step.command, dice(step.rolls));
     else if (step.type === 'footprint') setFootprint(b, step.actor, step.footprint);

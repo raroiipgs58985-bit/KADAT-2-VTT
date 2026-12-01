@@ -11,6 +11,9 @@ import {
   takeWeapon,
   weaponInHand,
   weaponState,
+  plasmaStandard,
+  rmpStreak,
+  nextTurn,
 } from './engine';
 import { fixedDice } from './dice';
 
@@ -93,5 +96,35 @@ describe('workshop attachments in a fight (ruling 197)', () => {
     attack(b, { ...blow, weapon: 's:0:ub' }, { roll: (s: number) => (s === 100 ? 45 : 3) });
     expect(weaponState(b, 's:0:ub').rounds).toBe(0);
     expect(weaponState(b, 's:0').rounds).toBe(60);
+  });
+  it('Плазма Астартес (ruling 201): 10 shots in the maximal mode, then a jam; back by НС+0', () => {
+    const w = matchWeaponByName('Плазменный пистолет паттерна Ризы "Ярость"')!;
+    const b = createBattle([
+      {
+        character: {
+          ...emptyCharacter('s', 'Астартес'),
+          weapons: [{ name: w.name, ref: w.id, pattern: 'Плазма:Плазменное оружие Астартес' }],
+        },
+        side: 'a',
+        at: { x: 5.5, y: 10.5 },
+        id: 's',
+      },
+      { character: emptyCharacter('t', 'Цель'), side: 'b', at: { x: 25.5, y: 10.5 }, id: 't' },
+    ]);
+    if (!weaponInHand(b, 's:0')) takeWeapon(b, { id: 'take', actor: 's', weapon: 's:0' });
+    startCombat(b, fixedDice('10:9,10:2'));
+    const miss = { roll: (s: number) => (s === 100 ? 90 : 3) };
+    attack(b, { ...blow, power: 'Максимальный' }, miss);
+    expect(rmpStreak(b, 's:0')).toBe(1);
+    expect(() => attack(b, { ...blow, id: 'b2' }, miss)).toThrow(/максимальном режиме РМП/);
+    for (let i = 0; i < 2; i++) nextTurn(b, fixedDice(''));
+    getEngine(b).rmpStreak = { 's:0': 9 };
+    attack(b, { ...blow, id: 'b3', power: 'Максимальный' }, miss);
+    expect(rmpStreak(b, 's:0')).toBeNull();
+    expect(getEngine(b).wounds.combat.weapons['s:0']!.jammed).toBe(true);
+    for (let i = 0; i < 2; i++) nextTurn(b, fixedDice(''));
+    getEngine(b).rmpStreak = { 's:0': 3 };
+    plasmaStandard(b, { id: 'std', actor: 's', weapon: 's:0' }, { roll: () => 5 });
+    expect(rmpStreak(b, 's:0')).toBeNull();
   });
 });

@@ -688,6 +688,16 @@ export function describeEntry(
         summary: d.sling ? 'Отпущено и повисло на ремне (СД).' : 'Оружие брошено на пол (СД).',
         tone: 'info',
       };
+    case 'plasma-standard':
+      return {
+        ...base,
+        title: `${name((d.command as { actor: string }).actor)}: ${String(d.weaponName)} — вернуть стандартный режим`,
+        summary:
+          (d.check as { outcome: string }).outcome === 'success'
+            ? 'Тест НС+0 пройден: оружие остывает ход и переходит в стандартный режим.'
+            : 'Тест НС+0 провален: оружие остаётся в максимальном режиме.',
+        tone: (d.check as { outcome: string }).outcome === 'success' ? 'success' : 'warning',
+      };
     case 'toggle-stock':
       return {
         ...base,
@@ -726,6 +736,7 @@ export function describeEntry(
     case 'drop-weapon-rejected':
     case 'deploy-shield-rejected':
     case 'toggle-stock-rejected':
+    case 'plasma-standard-rejected':
     case 'remove-barricade-rejected':
       return { ...base, title: 'Не удалось', summary: String(d.reason), tone: 'warning' };
     case 'turn-action-rejected':

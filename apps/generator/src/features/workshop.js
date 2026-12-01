@@ -113,7 +113,7 @@
           )
           .join('') || '<p class="muted">Подходящих дополнений нет.</p>'
       }</fieldset>${
-        state.mods.includes('Подствольный гранатомёт')
+        (state.mods.includes('Подствольный гранатомёт') || state.pattern === 'Лаз:Аккатран')
           ? `<label>Граната подствольного гранатомёта<select id="ws-underbarrel"><option value="">— не заряжен —</option>${W.underbarrelGrenades()
               .map((g) => `<option value="${esc(g.id)}"${g.id === state.underbarrel ? ' selected' : ''}>${esc(g.name)}</option>`)
               .join('')}</select></label>`
@@ -197,7 +197,7 @@
           mods: [...state.mods],
           ...(state.pattern ? { pattern: state.pattern } : {}),
           ...(state.quality !== 'Обычное' ? { quality: state.quality } : {}),
-          ...(state.underbarrel && state.mods.includes('Подствольный гранатомёт')
+          ...(state.underbarrel && (state.mods.includes('Подствольный гранатомёт') || state.pattern === 'Лаз:Аккатран')
             ? { underbarrel: state.underbarrel }
             : {}),
         });

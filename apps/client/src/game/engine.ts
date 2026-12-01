@@ -272,6 +272,8 @@ export interface EngineState {
   flechettesUsed?: Record<WeaponId, number>;
   /** «Резонатор» (ruling 197): the attack whose hits ignore the target's ОБ. */
   armourIgnored?: string;
+  /** Плазма Астартес (ruling 201): shots fired in the maximal mode in a row, by weapon. */
+  rmpStreak?: Record<WeaponId, number>;
   /** Charges of «Аварийные клапаны» spent this fight, by weapon (ruling 197). */
   ventsUsed?: Record<WeaponId, number>;
   /** Folded stocks («Складной приклад», ruling 197). */
@@ -4440,6 +4442,20 @@ function resolveAttack(
       value: effects.reduce((sum, e) => sum + (e.kind === 'ws' ? e.value : 0), 0),
       reason: 'Мастерская: атака оружием',
     });
+  // «Размер (Х)» of the weapon («Свойства оружия»): a character whose «Размер» differs by 1 —
+  // −30; by 2 or more — cannot use it with bare hands.
+  const weaponSize = traits.find((t) => t.name === 'Размер')?.value;
+  if (weaponSize !== undefined) {
+    const gap = Math.abs((combatant(b, command.actor).character.size ?? 0) - weaponSize);
+    if (gap >= 2)
+      throw new Error(`«Размер (${weaponSize})»: персонаж не может пользоваться этим оружием`);
+    if (gap === 1)
+      workshopMods.push({
+        key: 'weapon-size',
+        value: -30,
+        reason: `Размер оружия (${weaponSize})`,
+      });
+  }
   workshopMods = workshopMods.filter((m) => m.value !== 0);
   if (workshopMods.length) {
     const src = { kind: 'author-ruling', id: 'Решение 194: мастерская оружия' };
@@ -4460,6 +4476,13 @@ function resolveAttack(
     effects.some((e) => e.kind === 'no-jam') ||
     (effects.some((e) => e.kind === 'first-jam-ignored') && !state.jamSpared?.[command.weapon]);
   const mounted = effects.some((e) => e.kind === 'braced');
+  const streak = effects.find((e) => e.kind === 'rmp-streak');
+  if (
+    streak &&
+    state.rmpStreak?.[command.weapon] !== undefined &&
+    powerMode?.name !== 'Максимальный'
+  )
+    throw new Error('Оружие в максимальном режиме РМП: вернуть стандартный режим — тест НС+0');
   const vents = effects.find((e) => e.kind === 'vents');
   const ventReady = !!vents && (state.ventsUsed?.[command.weapon] ?? 0) < vents.charges;
   // «Огненный натиск»: the long burst is tested with НС+0 — the mode penalty is cancelled.
@@ -4793,6 +4816,34 @@ function resolveAttack(
     if (result.malfunctionIgnored) state.jamSpared = { ...state.jamSpared, [command.weapon]: true };
     if (result.overheatIgnored)
       ventHits = ventCone(b, state, command, { ...info, degrees: 0 }, rng, logs);
+    // Плазма Астартес (ruling 201): the maximal mode counts shots in a row; at the limit the
+    // weapon overheats — jams, throws heat in a 45° cone 3 m long (½ damage), cools a turn.
+    if (streak && streak.kind === 'rmp-streak' && powerMode?.name === 'Максимальный') {
+      const count = (state.rmpStreak?.[command.weapon] ?? 0) + result.shotsFired;
+      if (count >= streak.limit) {
+        const rest = { ...state.rmpStreak };
+        delete rest[command.weapon];
+        state.rmpStreak = rest;
+        const w = state.wounds.combat.weapons[command.weapon]!;
+        state.wounds = {
+          ...state.wounds,
+          combat: {
+            ...state.wounds.combat,
+            weapons: { ...state.wounds.combat.weapons, [command.weapon]: { ...w, jammed: true } },
+          },
+        };
+        state.overheated = {
+          ...state.overheated,
+          [command.weapon]: state.wounds.combat.session.roundNumber,
+        };
+        logs.push({ type: 'rmp-overheat', weapon: selected.name, shots: count });
+        ventHits = ventCone(b, state, command, { ...info, degrees: 0 }, rng, logs, {
+          halfAngle: Math.PI / 8,
+          reach: 3,
+          charge: false,
+        });
+      } else state.rmpStreak = { ...state.rmpStreak, [command.weapon]: count };
+    }
     attack = result;
     degrees = result.check.totalDegrees;
     const blastX = traits.find((t) => t.name === 'Взрыв')?.value;
@@ -5440,11 +5491,18 @@ function ventCone(
   info: Parameters<typeof resolveHit>[4],
   rng: DiceSource,
   logs: unknown[],
+  /** The cone: half-angle (rad) and length (m); `charge` — spends a vent charge. */
+  cone: { halfAngle: number; reach: number; charge: boolean } = {
+    halfAngle: Math.PI / 12,
+    reach: 5,
+    charge: true,
+  },
 ) {
-  state.ventsUsed = {
-    ...state.ventsUsed,
-    [command.weapon]: (state.ventsUsed?.[command.weapon] ?? 0) + 1,
-  };
+  if (cone.charge)
+    state.ventsUsed = {
+      ...state.ventsUsed,
+      [command.weapon]: (state.ventsUsed?.[command.weapon] ?? 0) + 1,
+    };
   const from = posOf(b, command.actor),
     at = posOf(b, command.target);
   const heading = Math.atan2(at.y - from.y, at.x - from.x);
@@ -5452,10 +5510,10 @@ function ventCone(
     if (id === command.actor || state.wounds.actors[id]?.life.status === 'DEAD') return false;
     const p = posOf(b, id);
     const d = Math.hypot(p.x - from.x, p.y - from.y);
-    if (d === 0 || d > 5 + 1e-9) return false;
+    if (d === 0 || d > cone.reach + 1e-9) return false;
     let diff = Math.abs(Math.atan2(p.y - from.y, p.x - from.x) - heading);
     if (diff > Math.PI) diff = 2 * Math.PI - diff;
-    return diff <= Math.PI / 12 + 1e-9 && !sightLine(from, p, sceneGeometry(b)).blocker;
+    return diff <= cone.halfAngle + 1e-9 && !sightLine(from, p, sceneGeometry(b)).blocker;
   });
   const template = state.wounds.combat.weapons[command.weapon]!.template.profile;
   setPhase('damage');
@@ -7990,6 +8048,66 @@ export function toggleStock(b: Battle, command: { id: string; actor: ActorId; we
     throw error;
   }
 }
+/**
+ * Плазма Астартес (ruling 201): back to the standard mode from the maximal one — an НС +0 test
+ * for the Free Action; success — the weapon cools a turn in the standard mode.
+ */
+export function plasmaStandard(
+  b: Battle,
+  command: { id: string; actor: ActorId; weapon: WeaponId },
+  source: DiceSource,
+) {
+  const state = getEngine(b);
+  try {
+    combatant(b, command.actor);
+    if (state.committed.includes(command.id)) throw new Error('Команда уже исполнена');
+    if (state.rmpStreak?.[command.weapon] === undefined)
+      throw new Error('Оружие не в максимальном режиме РМП');
+    movementGate(state, command.actor);
+    const combat = state.wounds.combat;
+    const free = resolveCombatAction(
+      combat,
+      {
+        id: command.id,
+        type: 'free-action',
+        actor: ref(command.actor),
+        context: context(combat, command.actor),
+      },
+      noDice,
+    );
+    const ns = combatant(b, command.actor).character.characteristics.НС;
+    const check = resolveCheck(
+      { baseValue: ns.value, finalSuper: ns.super, context: context(combat, command.actor) },
+      source,
+    ).result;
+    const next = structuredClone(state);
+    next.wounds = { ...next.wounds, combat: free.state };
+    next.committed.push(command.id);
+    if (check.outcome === 'success') {
+      const rest = { ...next.rmpStreak };
+      delete rest[command.weapon];
+      next.rmpStreak = rest;
+      next.overheated = {
+        ...next.overheated,
+        [command.weapon]: next.wounds.combat.session.roundNumber,
+      };
+    }
+    sync(b, next);
+    append(b, 'plasma-standard', {
+      command,
+      check,
+      rolls: [check.rawRoll],
+      weaponName: weaponOf(b, command.weapon)?.name ?? command.weapon,
+      committed: true,
+    });
+    return { status: 'RESOLVED' as const, success: check.outcome === 'success' };
+  } catch (error) {
+    append(b, 'plasma-standard-rejected', { command, ...engineReason(error), committed: false });
+    throw error;
+  }
+}
+/** Shots fired in a row in the maximal plasma mode (ruling 201); null — not in it. */
+export const rmpStreak = (b: Battle, weapon: WeaponId) => getEngine(b).rmpStreak?.[weapon] ?? null;
 /** Whether the weapon's stock is folded now. */
 export const stockFolded = (b: Battle, weapon: WeaponId) => !!getEngine(b).folded?.[weapon];
 /** Magazine, jam and reload progress of a ranged weapon now. */

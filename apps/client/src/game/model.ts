@@ -100,7 +100,8 @@ export function battleWeapons(b: Battle, owner?: ActorId): BattleWeapon[] {
       };
       // «Подствольный гранатомёт» (ruling 197): a second weapon fired from the same hands.
       const ub =
-        w.mods?.includes('Подствольный гранатомёт') && w.underbarrel
+        (w.mods?.includes('Подствольный гранатомёт') || w.pattern === 'Лаз:Аккатран') &&
+        w.underbarrel
           ? underbarrelLauncher(w.underbarrel)
           : null;
       if (!ub) return [entry];

@@ -20,6 +20,7 @@ import {
   poweredWeapon,
   flechettesLeft,
   getEngine,
+  rmpStreak,
   pickUpCost,
   readyCost,
   reloadCost,
@@ -1065,6 +1066,8 @@ export function ActionsPanel(props: {
   /** Ruling 193: set a shield up as a barricade in a cell next to the actor. */
   onDeployShield?: (weapon: WeaponId, col: number, row: number, height: CoverHeight) => void;
   onRemoveBarricade?: (weapon: WeaponId, mode: 'take' | 'topple') => void;
+  /** Плазма Астартес (ruling 201): back to the standard mode — an НС +0 test. */
+  onPlasmaStandard?: (weapon: WeaponId) => void;
   /** «Складной приклад» (ruling 197): fold or unfold for the Free Action. */
   onToggleStock?: (weapon: WeaponId) => void;
   onExtract?: (weapon: WeaponId) => void;
@@ -1304,6 +1307,29 @@ export function ActionsPanel(props: {
               canAct={props.canAct}
               onDeploy={props.onDeployShield!}
             />
+          ))}
+      {props.onPlasmaStandard &&
+        battleWeapons(props.battle, props.actor)
+          .filter((w) => rmpStreak(props.battle, w.id) !== null)
+          .map((w) => (
+            <div key={`rmp-${w.id}`} className="weapon-actions">
+              <div>
+                <strong>{w.name}</strong>
+                <span className="muted small">
+                  {' '}
+                  · максимальный режим РМП: {rmpStreak(props.battle, w.id)} из 10 выстрелов
+                </span>
+              </div>
+              <div className="row">
+                <button
+                  type="button"
+                  disabled={!props.canAct}
+                  onClick={() => props.onPlasmaStandard!(w.id)}
+                >
+                  Вернуть стандартный режим (тест НС+0) <span className="muted small">СД</span>
+                </button>
+              </div>
+            </div>
           ))}
       {props.onToggleStock &&
         all

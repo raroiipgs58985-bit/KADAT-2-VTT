@@ -32,6 +32,8 @@ export type CombatEffect =
   | { readonly kind: 'ignore-engaged' }
   /** The −20 for a target in melee with others is −10 (Аккатран, ruling 200). */
   | { readonly kind: 'engaged-half' }
+  /** Плазма Астартес: the maximal mode holds up to `limit` shots in a row, then overheats. */
+  | { readonly kind: 'rmp-streak'; readonly limit: number }
   /** «Безотказный»: no jams (Востроя, ruling 200). */
   | { readonly kind: 'no-jam' }
   /** An overheat is only a miss — no harm, no cooling (Калибракс, ruling 200). */
@@ -739,7 +741,7 @@ export const PATTERN_RULES: Readonly<Record<string, ModRule>> = {
       { op: 'add', raw: 'Разящее (4)' },
       { op: 'add', raw: 'Проверенное (4)' },
       { op: 'pen', add: 2, ifHas: 'Цепное' },
-      n('Размер (1).'),
+      { op: 'add', raw: 'Размер (1)' },
     ],
   },
   'ХТХ и примитив:Фенрис': {
@@ -825,7 +827,7 @@ export const PATTERN_RULES: Readonly<Record<string, ModRule>> = {
       { op: 'add', raw: 'Разящее (2)' },
       { op: 'add', raw: 'Проверенное (3)' },
       { op: 'damage-dice', add: 1 },
-      n('Размер (1).'),
+      { op: 'add', raw: 'Размер (1)' },
     ],
   },
   'Лаз:Люций': {
@@ -840,11 +842,13 @@ export const PATTERN_RULES: Readonly<Record<string, ModRule>> = {
       { op: 'mass', mul: 0.8 },
       LTSU,
       { op: 'damage', add: 1, ifClass: ['П'] },
-      n('Размер на шаг меньше.'),
+      { op: 'trait-scale', name: 'Размер', add: -1 },
+      n('Размер на шаг меньше (если у оружия есть «Размер»).'),
+      // Обычный подствольный гранатомёт встроен (решение 201): граната — в мастерской.
+      n('Встроенный подствольный гранатомёт.'),
       // Вместо −20 по цели в ближнем бою — −10 (решение 200).
       c({ kind: 'engaged-half' }),
     ],
-    open: 'встроенный подствольный гранатомёт',
   },
   'Лаз:Меровех': {
     fits: sheetIs('Лаз'),
@@ -931,7 +935,8 @@ export const PATTERN_RULES: Readonly<Record<string, ModRule>> = {
     ops: [
       { op: 'mass', mul: 0.8 },
       { op: 'damage', add: -1 },
-      n('Складной приклад; размер на шаг меньше.'),
+      { op: 'trait-scale', name: 'Размер', add: -1 },
+      n('Складной приклад; размер на шаг меньше (если у оружия есть «Размер»).'),
     ],
   },
   'Лаз:Сдвоенный': {
@@ -1055,15 +1060,23 @@ export const PATTERN_RULES: Readonly<Record<string, ModRule>> = {
       { op: 'mass', add: 7 },
       { op: 'add', raw: 'Надёжное' },
       { op: 'trait-scale', name: 'Взрыв', add: 1 },
+      // Максимальный РМП (решения 200–201): до 10 выстрелов подряд, затем перегрев — клин и сброс
+      // тепла 45°/3 м половиной урона; вернуть стандартный режим — тест НС+0.
+      c({ kind: 'rmp-streak', limit: 10 }),
+      n('Струю сброса можно перенаправить тестом ЛВ +0 (решает ведущий).'),
     ],
-    // РМП — по свойству (решение 200); в максимальном режиме теряет «Перезарядку».
+    // РМП по свойству; в максимальном режиме без «Перезарядки» и без случайного «Перегрева».
     modes: (modes) =>
       modes.map((m) =>
         m.name === 'Максимальный'
-          ? { ...m, ops: m.ops.filter((o) => !(o.op === 'add' && o.raw === 'Перезарядка')) }
+          ? {
+              ...m,
+              ops: m.ops.filter(
+                (o) => !(o.op === 'add' && (o.raw === 'Перезарядка' || o.raw === 'Перегрев')),
+              ),
+            }
           : m,
       ),
-    open: '10 выстрелов в максимальном режиме подряд, затем перегрев: клин и сброс тепла 45°/3 м',
   },
   'Плазма:Аккатарн': {
     fits: sheetIs('Плазма'),

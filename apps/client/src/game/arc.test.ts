@@ -14,6 +14,8 @@ const battle = (behindAt: { x: number; y: number }) => {
     ...emptyCharacter('a', 'Молотобоец'),
     characteristics: { ...emptyCharacter('x').characteristics, СЛ: { value: 70, super: 0 } },
     weapons: [{ name: hammer.name, ref: hammer.id }],
+    // The hammer is «Размер (1)»: a size-1 wielder uses it freely.
+    size: 1,
   };
   const b = createBattle([
     { character: strong, side: 'a', at: { x: 5.5, y: 10.5 }, id: 'a' },

@@ -23,6 +23,7 @@ import {
   deployShield,
   removeBarricade,
   toggleStock,
+  plasmaStandard,
   weaponInHand,
   readyCost,
   combatStarted,
@@ -1446,6 +1447,15 @@ export function App() {
                           row,
                           height,
                         }),
+                      )
+                    }
+                    onPlasmaStandard={(weapon) =>
+                      run((b) =>
+                        plasmaStandard(
+                          b,
+                          { id: commandId('plasma'), actor: info.active, weapon },
+                          source(),
+                        ),
                       )
                     }
                     onToggleStock={(weapon) =>
