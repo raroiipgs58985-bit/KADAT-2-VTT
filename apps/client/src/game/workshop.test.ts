@@ -18,6 +18,8 @@ import {
   attachmentsFor,
   buildWeapon,
   patternsFor,
+  powerModes,
+  PATTERN_RULES,
 } from '../../../../packages/canonical-data/src/weapon-mods';
 
 // Ruling 194: the weapon workshop — attachments and patterns change the Arsenal weapon.
@@ -148,5 +150,55 @@ describe('weapon workshop (ruling 194)', () => {
       value: 8,
       text: '5',
     });
+  });
+  it('patterns (ruling 197): «Шотлаз», «Армагеддон», «Востроя» (only the best quality)', () => {
+    const shot = buildWeapon(arsenal, lasgun, [], 'Лаз:Шотлаз');
+    expect(shot.weapon.range.meters).toBe(20);
+    expect(shot.weapon.damageText).toBe('1к10+4 Э');
+    expect(shot.weapon.penetration).toBe(2);
+    expect(shot.open).toEqual([]);
+    const stubPistol = matchWeaponByName('Стаб-пистолет')!;
+    const arm = buildWeapon(arsenal, stubPistol, [], 'Стаб и РПУ:Армагеддон');
+    expect(arm.weapon.damage!.modifier).toBe(4);
+    expect(arm.weapon.penetration).toBe(2);
+    const vos = buildWeapon(arsenal, lasgun, [], 'Лаз:Востроя');
+    expect(vos.weapon.damage!.modifier).toBe(lasgun.damage!.modifier + 2);
+    expect(vos.notes.some((x) => x.includes('«Лучшее»'))).toBe(true);
+    expect(vos.combat).toContainEqual({ kind: 'no-jam' });
+  });
+  it('every pattern has a rule and fits some weapon of its sheet', () => {
+    for (const p of arsenal.patterns) {
+      const id = `${p.sheet}:${p.name}`;
+      expect(PATTERN_RULES[id], id).toBeDefined();
+      expect(
+        arsenal.weapons.some((w) => w.sheet === p.sheet && PATTERN_RULES[id]!.fits(w)),
+        id,
+      ).toBe(true);
+    }
+  });
+  it('pattern power modes (ruling 200): Люций — only «Максимальный»; Солекс — ×2, «Ненадёжное» and «Перегрев» above the base', () => {
+    expect(powerModes(lasgun, [], 'Лаз:Люций').map((m) => m.name)).toEqual(['Максимальный']);
+    const solex = powerModes(lasgun, [], 'Лаз:Солекс');
+    expect(solex.map((m) => m.ammo)).toEqual([2, 4, 8]);
+    expect(JSON.stringify(solex[1]!.ops)).toContain('Перегрев');
+    expect(solex[0]!.ops).toEqual([]);
+  });
+  it('Разрушитель — «Огненное» +1к10; Восс — mass −20 %, damage −1 always (ruling 200)', () => {
+    const flamer = arsenal.weapons.find(
+      (w) =>
+        w.sheet === 'Термическое оружие' &&
+        PATTERN_RULES['Термическое оружие:Разрушитель']!.fits(w),
+    )!;
+    const before = flamer.properties.find((p) => p.property === 'Огненное')?.param;
+    const after = buildWeapon(
+      arsenal,
+      flamer,
+      [],
+      'Термическое оружие:Разрушитель',
+    ).weapon.properties.find((p) => p.property === 'Огненное')?.param;
+    expect(Number(after!.split('к')[0])).toBe(Number(before!.split('к')[0]) + 1);
+    const voss = buildWeapon(arsenal, lasgun, [], 'Лаз:Восс').weapon;
+    expect(voss.mass.kg).toBe(2.4);
+    expect(voss.damage!.modifier).toBe(lasgun.damage!.modifier - 1);
   });
 });

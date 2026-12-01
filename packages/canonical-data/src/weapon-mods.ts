@@ -30,6 +30,12 @@ export type CombatEffect =
   | { readonly kind: 'braced' }
   /** Shooting at a target in melee with others: no −20 («Прицел следопыт», ruling 197). */
   | { readonly kind: 'ignore-engaged' }
+  /** The −20 for a target in melee with others is −10 (Аккатран, ruling 200). */
+  | { readonly kind: 'engaged-half' }
+  /** «Безотказный»: no jams (Востроя, ruling 200). */
+  | { readonly kind: 'no-jam' }
+  /** An overheat is only a miss — no harm, no cooling (Калибракс, ruling 200). */
+  | { readonly kind: 'overheat-miss' }
   /** «Зубья-флешеты»: in an attack or a parry, 2к10 Р ББ 2 «Бритвенно острое», no avoidance. */
   | { readonly kind: 'flechettes'; readonly uses: number }
   /** «Био-Резонатор»: −10 to ВН and ЛВ tests of organics within 5 m; «Деструктор (1)» on them. */
@@ -46,11 +52,11 @@ export type CombatEffect =
   | { readonly kind: 'cover'; readonly ob: number; readonly height: 'low' | 'medium' | 'high' };
 
 export type ModOp =
-  | { readonly op: 'damage'; readonly add: number }
+  | { readonly op: 'damage'; readonly add?: number; readonly set?: number }
   | { readonly op: 'damage-dice'; readonly add: number }
-  | { readonly op: 'pen'; readonly add?: number; readonly mul?: number }
+  | { readonly op: 'pen'; readonly add?: number; readonly mul?: number; readonly set?: number }
   | { readonly op: 'range'; readonly mul?: number; readonly add?: number }
-  | { readonly op: 'magazine'; readonly mul?: number; readonly add?: number }
+  | { readonly op: 'magazine'; readonly mul?: number; readonly add?: number; readonly set?: number }
   | { readonly op: 'mass'; readonly mul?: number; readonly add?: number }
   | {
       readonly op: 'rof';
@@ -72,6 +78,8 @@ export type ModOp =
       readonly mul?: number;
       readonly add?: number;
     }
+  /** Dice added to a property's value: «Огненное (2к10/3)» +1 → «Огненное (3к10/3)». */
+  | { readonly op: 'trait-dice'; readonly name: string; readonly add: number }
   /** A property's value replaced: «Плав (ББ)» ↔ «Плав (У)». */
   | {
       readonly op: 'trait-param';
@@ -98,6 +106,10 @@ export interface ModRule {
     readonly unlessHas?: string;
     readonly ifClass?: readonly WeaponClass[];
   })[];
+  /** A pattern changing the weapon's power modes. */
+  readonly modes?: (modes: readonly PowerMode[]) => readonly PowerMode[];
+  /** Patterns «высокого / только лучшего качества»: the lowest quality allowed. */
+  readonly minQuality?: Quality;
   /** Left out of the calculation (awaits an author decision); shown as a note. */
   readonly open?: string;
 }
@@ -485,7 +497,7 @@ export function applyProfileOp(
       if (w.damage)
         w = {
           ...w,
-          damage: { ...w.damage, modifier: w.damage.modifier + op.add },
+          damage: { ...w.damage, modifier: op.set ?? w.damage.modifier + (op.add ?? 0) },
         };
       break;
     case 'damage-dice':
@@ -494,7 +506,10 @@ export function applyProfileOp(
       break;
     case 'pen':
       if (w.penetration !== null)
-        w = { ...w, penetration: Math.max(0, w.penetration * (op.mul ?? 1) + (op.add ?? 0)) };
+        w = {
+          ...w,
+          penetration: op.set ?? Math.max(0, w.penetration * (op.mul ?? 1) + (op.add ?? 0)),
+        };
       break;
     case 'range':
       if (w.range.meters !== null) {
@@ -506,7 +521,7 @@ export function applyProfileOp(
       if (w.magazine !== null)
         w = {
           ...w,
-          magazine: Math.max(1, Math.floor(w.magazine * (op.mul ?? 1) + (op.add ?? 0))),
+          magazine: op.set ?? Math.max(1, Math.floor(w.magazine * (op.mul ?? 1) + (op.add ?? 0))),
         };
       break;
     case 'mass':
@@ -577,6 +592,20 @@ export function applyProfileOp(
       };
       break;
     }
+    case 'trait-dice': {
+      const target = propertyRef(dataset, op.name);
+      const name = target.property ?? target.name;
+      w = {
+        ...w,
+        properties: w.properties.map((p) => {
+          const m = p.param !== null ? /^(\d+)(к.*)$/.exec(p.param) : null;
+          if ((p.property ?? p.name) !== name || !m) return p;
+          const param = `${Number(m[1]) + op.add}${m[2]}`;
+          return { ...p, param, raw: `${p.name} (${param})` };
+        }),
+      };
+      break;
+    }
     case 'trait-param': {
       const target = propertyRef(dataset, op.name);
       const name = target.property ?? target.name;
@@ -635,6 +664,13 @@ export function buildWeapon(
   };
   // Качество (Арсенал, «Доступность и цены»: «Качество предметов», решение автора 196).
   if (!QUALITIES.includes(quality)) throw new Error(`Нет такого качества: ${quality}`);
+  // «Высокого / только лучшего качества» у паттерна (решение 197): качество не ниже этого.
+  const patternRule = pattern ? PATTERN_RULES[pattern] : undefined;
+  const floor = patternRule?.minQuality;
+  if (floor && QUALITIES.indexOf(floor) > QUALITIES.indexOf(quality)) {
+    notes.push(`Паттерн требует качество «${floor}» — применено оно.`);
+    quality = floor;
+  }
   for (const op of qualityOps(base, quality)) apply(`Качество «${quality}»`, op);
   let rarity: number | null = null;
   if (pattern) {
@@ -645,7 +681,13 @@ export function buildWeapon(
     if (!rule) open.push({ item: `Паттерн «${p.name}»`, what: p.text });
     else {
       if (!rule.fits(base)) throw new Error(`Паттерн «${p.name}» не подходит к ${base.name}`);
-      for (const op of rule.ops) apply(`Паттерн «${p.name}»`, op);
+      for (const op of rule.ops)
+        if (
+          (!op.ifHas || has(w, op.ifHas)) &&
+          (!op.unlessHas || !has(w, op.unlessHas)) &&
+          (!op.ifClass || op.ifClass.includes(base.weaponClass))
+        )
+          apply(`Паттерн «${p.name}»`, op);
       if (rule.open) open.push({ item: `Паттерн «${p.name}»`, what: rule.open });
     }
   }
@@ -670,8 +712,416 @@ export function buildWeapon(
 
 /** The patterns a weapon can take: those of its sheet that fit it. */
 export const patternId = (p: Pick<ArsenalPattern, 'sheet' | 'name'>) => `${p.sheet}:${p.name}`;
-/** Pattern rules by `patternId`; patterns without one are offered but listed as not read. */
-export const PATTERN_RULES: Readonly<Record<string, ModRule>> = {};
+const OMNI: ModOp[] = [
+  c({ kind: 'bs', value: 10, when: 'always' }),
+  c({ kind: 'ignore-range', fullAimOnly: true }),
+  n('Омни-прицел: ещё ночной прицел и вид-передатчик.'),
+];
+const OPTICS: ModOp = c({ kind: 'ignore-range', fullAimOnly: true });
+const LTSU: ModOp = c({ kind: 'bs', value: 10, when: 'always' });
+const stub = (w: ArsenalWeapon) => w.sheet === 'Стаб и РПУ' && !w.group;
+const sheetIs = (sheet: string) => (w: ArsenalWeapon) => w.sheet === sheet;
+const meleeOf = (w: ArsenalWeapon) => w.sheet === 'ХТХ и примитив' && w.weaponClass === 'ББ';
+/**
+ * Pattern rules by `patternId` (rulings 183, 197): each pattern of its sheet read from its text.
+ * «Высокого качества» — «Хорошее», «только лучшего качества» — «Лучшее» (as the lowest quality).
+ * What changes a power mode, a weapon size or something without a rule stays a note or `open`.
+ */
+export const PATTERN_RULES: Readonly<Record<string, ModRule>> = {
+  'ХТХ и примитив:Астартес': {
+    fits: meleeOf,
+    minQuality: 'Хорошее',
+    ops: [
+      { op: 'mass', mul: 2 },
+      { op: 'add', raw: 'Прочное' },
+      { op: 'add', raw: 'Моно' },
+      // «Ращящее (4)» — «Разящее (4)».
+      { op: 'add', raw: 'Разящее (4)' },
+      { op: 'add', raw: 'Проверенное (4)' },
+      { op: 'pen', add: 2, ifHas: 'Цепное' },
+      n('Размер (1).'),
+    ],
+  },
+  'ХТХ и примитив:Фенрис': {
+    fits: meleeOf,
+    minQuality: 'Хорошее',
+    ops: [
+      { op: 'add', raw: 'Прочное' },
+      { op: 'add', raw: 'Моно' },
+      // «Холод (2к10)» — как «Огненное» (решение 200), у силового оружия.
+      { op: 'add', raw: 'Огненное (2к10)', ifHas: 'Силовое поле' },
+      {
+        op: 'note',
+        text: '«Холод (2к10)» считается как «Огненное (2к10)».',
+        ifHas: 'Силовое поле',
+      },
+    ],
+  },
+  'ХТХ и примитив:Сороритас': {
+    fits: meleeOf,
+    ops: [
+      { op: 'add', raw: 'Освященное', ifHas: 'Силовое поле' },
+      { op: 'add', raw: 'Разящее (4)', ifHas: 'Силовое поле' },
+      { op: 'add', raw: 'Проверенное (4)', ifHas: 'Силовое поле' },
+      n('Только для Сороритас.'),
+    ],
+  },
+  'Стаб и РПУ:Армагеддон': {
+    fits: (w) => stub(w) && cls('П', 'ОС')(w),
+    ops: [
+      n('Калибр 12,7 мм.'),
+      { op: 'damage', set: 4, ifClass: ['П'] },
+      { op: 'pen', set: 2, ifClass: ['П'] },
+      { op: 'damage', set: 5, ifClass: ['ОС'] },
+      { op: 'pen', set: 3, ifClass: ['ОС'] },
+      { op: 'rof-add', short: -1, long: -2 },
+      { op: 'add', raw: 'Надёжное' },
+      { op: 'magazine', mul: 0.5 },
+    ],
+  },
+  'Стаб и РПУ:Агриппина': {
+    fits: (w) => stub(w) && cls('П', 'ОС')(w),
+    ops: [
+      { op: 'rof', single: 1, short: 5, long: 10 },
+      { op: 'mass', add: 2 },
+    ],
+  },
+  'Стаб и РПУ:Хакс-Ортлак': {
+    fits: (w) => stub(w) && cls('П', 'ОС', 'ТО', 'СТ')(w),
+    ops: [
+      { op: 'range', mul: 2 / 3, ifClass: ['П', 'ОС'] },
+      { op: 'mass', mul: 2 / 3 },
+      { op: 'add', raw: 'Точное' },
+      { op: 'combat', effect: { kind: 'folding-stock', folded: -5 }, ifClass: ['П', 'ОС'] },
+      n('П и ОС: компактное, складной приклад, скрытое ношение.'),
+    ],
+  },
+  'Стаб и РПУ:Скват': {
+    fits: stub,
+    ops: [
+      { op: 'add', raw: 'Спаренное' },
+      { op: 'magazine', mul: 2 },
+      { op: 'mass', mul: 1.5 },
+      { op: 'add', raw: 'Надёжное' },
+      c({ kind: 'ignore-speed' }),
+      LTSU,
+    ],
+  },
+  'Стаб и РПУ:Люций': {
+    fits: (w) => stub(w) && cls('П', 'ОС')(w) && /дроб/i.test(w.name),
+    ops: [
+      n('Калибр 23 мм; «Револьвер».'),
+      { op: 'damage', set: 5 },
+      { op: 'pen', set: 3 },
+      { op: 'magazine', set: 4, ifClass: ['П'] },
+      { op: 'magazine', set: 8, ifClass: ['ОС'] },
+    ],
+  },
+  'Лаз:Астартес': {
+    fits: sheetIs('Лаз'),
+    ops: [
+      { op: 'add', raw: 'Шторм (2)' },
+      { op: 'mass', mul: 2 },
+      { op: 'add', raw: 'Разящее (2)' },
+      { op: 'add', raw: 'Проверенное (3)' },
+      { op: 'damage-dice', add: 1 },
+      n('Размер (1).'),
+    ],
+  },
+  'Лаз:Люций': {
+    fits: sheetIs('Лаз'),
+    ops: [{ op: 'damage', add: 2 }],
+    // РМ — только максимальный режим, без выбора (решение 200).
+    modes: (modes) => modes.filter((m) => m.name === 'Максимальный'),
+  },
+  'Лаз:Аккатран': {
+    fits: sheetIs('Лаз'),
+    ops: [
+      { op: 'mass', mul: 0.8 },
+      LTSU,
+      { op: 'damage', add: 1, ifClass: ['П'] },
+      n('Размер на шаг меньше.'),
+      // Вместо −20 по цели в ближнем бою — −10 (решение 200).
+      c({ kind: 'engaged-half' }),
+    ],
+    open: 'встроенный подствольный гранатомёт',
+  },
+  'Лаз:Меровех': {
+    fits: sheetIs('Лаз'),
+    ops: [{ op: 'rof', single: 1, short: 3, long: 8 }, n('Встроен моно-штык; два слота батарей.')],
+  },
+  'Лаз:Триплекс-Фолл': {
+    fits: sheetIs('Лаз'),
+    ops: [],
+    // «на усиленном режиме р/о 1/-/- + 100 м Точное. На максимальном +50 м Проверенное (5), Разящее».
+    modes: (modes) =>
+      modes.map((m) =>
+        m.name === 'Усиленный'
+          ? {
+              ...m,
+              ops: [
+                ...m.ops,
+                { op: 'rof', single: 1, short: null, long: null },
+                { op: 'range', add: 100 },
+                { op: 'add', raw: 'Точное' },
+              ],
+            }
+          : m.name === 'Максимальный'
+            ? {
+                ...m,
+                ops: [
+                  ...m.ops,
+                  { op: 'range', add: 50 },
+                  { op: 'add', raw: 'Проверенное (5)' },
+                  { op: 'add', raw: 'Разящее' },
+                ],
+              }
+            : m,
+      ),
+  },
+  'Лаз:Марс': {
+    fits: sheetIs('Лаз'),
+    ops: [{ op: 'add', raw: 'Надёжное' }, n('Тесты ремонта и модификации +10.')],
+  },
+  'Лаз:Востроя': {
+    fits: sheetIs('Лаз'),
+    minQuality: 'Лучшее',
+    // «Безотказный» — без осечек (решение 200).
+    ops: [
+      { op: 'damage', add: 2 },
+      c({ kind: 'no-jam' }),
+      n('+10 к тестам Страха для востроянцев.'),
+    ],
+  },
+  'Лаз:Фрактис': {
+    fits: sheetIs('Лаз'),
+    ops: [
+      { op: 'rof', single: 1, short: 3, long: 6 },
+      OPTICS,
+      LTSU,
+      { op: 'add', raw: 'Шторм (2)' },
+      n('Два слота батарей; встроенный тепловизор.'),
+    ],
+  },
+  'Лаз:Калибракс': {
+    fits: sheetIs('Лаз'),
+    minQuality: 'Лучшее',
+    // «Вместо перегрева — промахивается»: перегрев — просто промах, без вреда (решение 200).
+    ops: [{ op: 'damage', add: 3 }, c({ kind: 'overheat-miss' }), n('Тесты модификации +10.')],
+  },
+  'Лаз:Солекс': {
+    fits: sheetIs('Лаз'),
+    ops: [
+      { op: 'damage', add: 2 },
+      { op: 'pen', add: 1 },
+    ],
+    // Расход ×2 всегда; режимы выше штатного — Ненадёжное и Перегрев (решение 200).
+    modes: (modes) =>
+      modes.map((m) => ({
+        ...m,
+        ammo: m.ammo * 2,
+        ops: m.ops.length
+          ? [...m.ops, { op: 'add', raw: 'Ненадёжное' }, { op: 'add', raw: 'Перегрев' }]
+          : m.ops,
+      })),
+  },
+  'Лаз:Восс': {
+    fits: sheetIs('Лаз'),
+    // Всегда (решение 200).
+    ops: [
+      { op: 'mass', mul: 0.8 },
+      { op: 'damage', add: -1 },
+      n('Складной приклад; размер на шаг меньше.'),
+    ],
+  },
+  'Лаз:Сдвоенный': {
+    fits: sheetIs('Лаз'),
+    ops: [
+      { op: 'add', raw: 'Шторм (2)' },
+      { op: 'add', raw: 'Ненадёжное' },
+    ],
+  },
+  'Лаз:Скорлаз': {
+    fits: sheetIs('Лаз'),
+    ops: [
+      { op: 'rof', single: 1, short: null, long: 5 },
+      { op: 'add', raw: 'Неточное' },
+      { op: 'add', raw: 'Ненадёжное' },
+      { op: 'damage', add: -1 },
+    ],
+  },
+  'Лаз:Шотлаз': {
+    fits: sheetIs('Лаз'),
+    ops: [
+      { op: 'damage', add: 1 },
+      { op: 'pen', add: 1 },
+      { op: 'range', mul: 0.2 },
+    ],
+  },
+  'Болт:Артифекс': {
+    fits: sheetIs('Болт'),
+    minQuality: 'Хорошее',
+    ops: [...OMNI, n('Селектор боеприпасов; только для Дозора Смерти.')],
+  },
+  'Болт:Ангелус': {
+    fits: sheetIs('Болт'),
+    minQuality: 'Хорошее',
+    ops: [
+      ...(ATTACHMENT_RULES['Запястное крепление']?.ops ?? []),
+      n('Только для Кровавых Ангелов и их наследников.'),
+    ],
+  },
+  'Болт:Коул': {
+    fits: sheetIs('Болт'),
+    ops: [
+      { op: 'range', add: 200 },
+      { op: 'damage', add: 6 },
+      { op: 'pen', add: 6 },
+      n('Питание от силовой брони или батареи лазгана, 10 зарядов за выстрел.'),
+    ],
+  },
+  'Болт:Хеш': {
+    fits: sheetIs('Болт'),
+    minQuality: 'Хорошее',
+    ops: [
+      ...(ATTACHMENT_RULES['Компактная версия']?.ops ?? []),
+      c({ kind: 'folding-stock', folded: -5 }),
+      ...OMNI,
+    ],
+  },
+  'Болт:Штернгвард': {
+    fits: sheetIs('Болт'),
+    ops: [...OMNI, n('Селектор боеприпасов.')],
+  },
+  'Болт:Тигрус': {
+    fits: sheetIs('Болт'),
+    ops: [n('Калибр до 15,4 мм.'), { op: 'damage', add: -2 }, { op: 'magazine', mul: 1.25 }],
+  },
+  'Болт:Икарнос': {
+    fits: sheetIs('Болт'),
+    ops: [
+      n('Калибр 12,7 мм.'),
+      { op: 'damage', add: -4 },
+      { op: 'add', raw: 'Отдача (4)' },
+      { op: 'magazine', mul: 1.5 },
+    ],
+  },
+  'Болт:Годвин Диаз': {
+    fits: sheetIs('Болт'),
+    minQuality: 'Хорошее',
+    ops: [
+      n(
+        'Калибр 19 мм; встроенный моно-штык «Сарисса» (Моно, Бритвенно острое, Калечащее (2), Святое).',
+      ),
+      { op: 'add', raw: 'Надёжное' },
+    ],
+  },
+  'Болт:Перинеус': {
+    fits: sheetIs('Болт'),
+    ops: [
+      n('Калибр 12,7 мм.'),
+      { op: 'damage', add: -4 },
+      { op: 'magazine', mul: 1.25 },
+      { op: 'add', raw: 'Надёжное' },
+      { op: 'rof', single: 1, short: null, long: null },
+      { op: 'add', raw: 'Точное' },
+    ],
+  },
+  'Болт:Милитарум': {
+    fits: (w) => w.sheet === 'Болт' && cls('П', 'ОС')(w),
+    ops: [
+      n('Калибр 12,7 мм; только болт-пистолеты и болтеры.'),
+      { op: 'damage', add: -4 },
+      { op: 'magazine', mul: 1.25 },
+      { op: 'add', raw: 'Отдача (3)' },
+    ],
+  },
+  'Термическое оружие:Аккатран': {
+    fits: (w) => w.sheet === 'Термическое оружие' && has(w, 'Мельта'),
+    ops: [{ op: 'mass', mul: 2 / 3 }, OPTICS, n('Встроенные сошки.')],
+  },
+  'Термическое оружие:Разрушитель': {
+    fits: (w) => w.sheet === 'Термическое оружие' && groupIs(w, 'Огнем'),
+    ops: [
+      { op: 'damage', add: 3 },
+      { op: 'magazine', mul: 1.5 },
+      { op: 'trait-dice', name: 'Огненное', add: 1 },
+    ],
+  },
+  'Плазма:Плазменное оружие Астартес': {
+    fits: sheetIs('Плазма'),
+    ops: [
+      { op: 'magazine', mul: 2 },
+      { op: 'mass', add: 7 },
+      { op: 'add', raw: 'Надёжное' },
+      { op: 'trait-scale', name: 'Взрыв', add: 1 },
+    ],
+    // РМП — по свойству (решение 200); в максимальном режиме теряет «Перезарядку».
+    modes: (modes) =>
+      modes.map((m) =>
+        m.name === 'Максимальный'
+          ? { ...m, ops: m.ops.filter((o) => !(o.op === 'add' && o.raw === 'Перезарядка')) }
+          : m,
+      ),
+    open: '10 выстрелов в максимальном режиме подряд, затем перегрев: клин и сброс тепла 45°/3 м',
+  },
+  'Плазма:Аккатарн': {
+    fits: sheetIs('Плазма'),
+    ops: [
+      { op: 'mass', mul: 2 / 3 },
+      OPTICS,
+      n('Встроенные сошки; два слота водородных элементов, переключение за СД.'),
+    ],
+  },
+  'Плазма:Солнечная ярость Марса': {
+    fits: sheetIs('Плазма'),
+    ops: [
+      { op: 'trait-param', name: 'Плавящее', from: 'ББ', to: 'У' },
+      { op: 'add', raw: 'Надёжное' },
+    ],
+    // «РМП +2к10 урон, Расход ×3 стандартный режим, ×9 РМП».
+    modes: (modes) =>
+      modes.map((m) =>
+        m.name === 'Стандартный'
+          ? { ...m, ammo: 3 }
+          : m.name === 'Максимальный'
+            ? { ...m, ammo: 9, ops: [...m.ops, { op: 'damage-dice', add: 1 }] }
+            : m,
+      ),
+  },
+  'Плазма:Кловис': {
+    fits: sheetIs('Плазма'),
+    ops: [
+      { op: 'rof', single: 1, short: 3, long: 5 },
+      { op: 'add', raw: 'Перегрев' },
+      { op: 'damage', add: -3 },
+      { op: 'pen', add: -3 },
+    ],
+    // «Режим огня на РМП 1/3/-».
+    modes: (modes) =>
+      modes.map((m) =>
+        m.name === 'Максимальный'
+          ? {
+              ...m,
+              ops: [
+                ...m.ops.filter((o) => o.op !== 'rof'),
+                { op: 'rof', single: 1, short: 3, long: null },
+              ],
+            }
+          : m,
+      ),
+  },
+  'Плазма:Риза': {
+    fits: (w) => w.sheet === 'Плазма' && cls('П', 'ТО')(w),
+    ops: [
+      { op: 'damage', add: 3, ifClass: ['П'] },
+      { op: 'rof', single: 1, short: 3, long: null, ifClass: ['П'] },
+      { op: 'damage', add: 5, ifClass: ['ТО'] },
+      { op: 'rof', single: 1, short: 2, long: null, ifClass: ['ТО'] },
+    ],
+  },
+};
+
 export function patternsFor(
   dataset: Pick<ArsenalDataset, 'patterns'>,
   w: ArsenalWeapon,
@@ -806,12 +1256,22 @@ const MAG_HEAVY: readonly PowerMode[] = [
   },
 ];
 /** The power modes of a weapon (with its attachments); empty — no modes. */
-export function powerModes(w: ArsenalWeapon, mods: readonly string[] = []): readonly PowerMode[] {
-  if (mods.includes('Маг-ускорение'))
-    return w.weaponClass === 'ТО' || w.weaponClass === 'СТ' ? MAG_HEAVY : MAG_SMALL;
-  if (w.properties.some((p) => p.property === 'Регулировка мощности плазмы')) return RMP;
-  if (w.properties.some((p) => p.property === 'Регулировка мощности')) return RM;
-  return [];
+export function powerModes(
+  w: ArsenalWeapon,
+  mods: readonly string[] = [],
+  pattern?: string | null,
+): readonly PowerMode[] {
+  const base = mods.includes('Маг-ускорение')
+    ? w.weaponClass === 'ТО' || w.weaponClass === 'СТ'
+      ? MAG_HEAVY
+      : MAG_SMALL
+    : w.properties.some((p) => p.property === 'Регулировка мощности плазмы')
+      ? RMP
+      : w.properties.some((p) => p.property === 'Регулировка мощности')
+        ? RM
+        : [];
+  const rule = pattern ? PATTERN_RULES[pattern] : undefined;
+  return base.length && rule?.modes ? rule.modes(base) : base;
 }
 /** The weapon in a power mode. */
 export function applyPowerMode(

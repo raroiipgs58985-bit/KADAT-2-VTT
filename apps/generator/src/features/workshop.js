@@ -72,7 +72,15 @@
                         ? `ОБ ${e.ob} руки против целевых атак`
                         : e.kind === 'folding-stock'
                           ? `Приклад складывается за СД (сложен: НС ${e.folded})`
-                          : e.kind;
+                          : ({
+                              'engaged-half': '−10 вместо −20 по цели в ближнем бою',
+                              'no-jam': 'Без осечек',
+                              'overheat-miss': 'Перегрев — только промах',
+                              vents: `Аварийные клапаны: ${e.charges} сброса перегрева за бой`,
+                              flechettes: `Зубья-флешеты: ${e.uses} раза за бой`,
+                              'bio-resonator': 'Био-резонатор: −10 к ЛВ органиков в 5 м',
+                              resonator: 'Резонатор: после прицеливания — без ОБ цели',
+                            }[e.kind] ?? e.kind);
 
   function render() {
     const base = state.baseId ? W.weaponById(state.baseId) : null;

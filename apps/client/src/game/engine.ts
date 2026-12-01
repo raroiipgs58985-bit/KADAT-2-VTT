@@ -4415,6 +4415,14 @@ function resolveAttack(
     const stock = effects.find((e) => e.kind === 'folding-stock');
     if (stock && state.folded?.[command.weapon])
       workshopMods.push({ key: 'mod-stock', value: stock.folded, reason: 'Приклад сложен' });
+    // Аккатран (ruling 200): −10 instead of −20 for a target in melee with others.
+    if (effects.some((e) => e.kind === 'engaged-half'))
+      ctx = {
+        ...ctx,
+        modifiers: ctx.modifiers.map((m) =>
+          m.id === `${command.id}:target-engaged` ? { ...m, value: -10 } : m,
+        ),
+      };
     if (effects.some((e) => e.kind === 'ignore-engaged'))
       ctx = {
         ...ctx,
@@ -4449,7 +4457,8 @@ function resolveAttack(
     };
   }
   const spareJam =
-    effects.some((e) => e.kind === 'first-jam-ignored') && !state.jamSpared?.[command.weapon];
+    effects.some((e) => e.kind === 'no-jam') ||
+    (effects.some((e) => e.kind === 'first-jam-ignored') && !state.jamSpared?.[command.weapon]);
   const mounted = effects.some((e) => e.kind === 'braced');
   const vents = effects.find((e) => e.kind === 'vents');
   const ventReady = !!vents && (state.ventsUsed?.[command.weapon] ?? 0) < vents.charges;
@@ -4820,7 +4829,10 @@ function resolveAttack(
       launcherSmoke = addSmoke(state, command, landed, smokeX, rng);
     }
     if (result.dodge) reaction = result.dodge;
-    if (result.overheated) {
+    // Калибракс (ruling 200): «вместо перегрева — промахивается» — a miss, no harm, no cooling.
+    if (result.overheated && selected.combat.some((e) => e.kind === 'overheat-miss'))
+      logs.push({ type: 'overheat-miss', weapon: selected.name });
+    else if (result.overheated) {
       overheat = applyOverheat(b, state, command, arsenalWeapon, rng, logs);
     } else
       suppression = applySuppression(

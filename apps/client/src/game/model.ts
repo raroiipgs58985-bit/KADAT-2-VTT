@@ -96,7 +96,7 @@ export function battleWeapons(b: Battle, owner?: ActorId): BattleWeapon[] {
         count: w.count ?? 1,
         spares: w.spares ?? null,
         combat: built?.combat ?? [],
-        powerModes: loaded ? powerModes(loaded, w.mods ?? []) : [],
+        powerModes: loaded ? powerModes(loaded, w.mods ?? [], w.pattern) : [],
       };
       // «Подствольный гранатомёт» (ruling 197): a second weapon fired from the same hands.
       const ub =

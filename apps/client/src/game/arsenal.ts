@@ -106,7 +106,7 @@ export const underbarrelGrenades = () =>
 export function underbarrelLauncher(grenadeId: string): ArsenalWeapon | undefined {
   // The Arsenal's own record of the underbarrel launcher («Стаб и РПУ», «Гранатомёты»).
   const record = weaponById('Стаб и РПУ:Подствольный гранатомёт (40 мм)');
-  // The attachment's text gives 50 m (the weapon record says 80 m): the attachment counts.
+  // 50 m as the attachment's text says (ruling 198; the weapon record's 80 m does not apply).
   const launcher = record && {
     ...record,
     range: { meters: 50, text: '50 (дополнение)', formula: false },
