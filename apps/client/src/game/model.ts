@@ -23,7 +23,11 @@ import {
 import { currentSkr, type CharacterDocument } from './character';
 import { characterFromProfile } from './character-file';
 import { weaponById, withAmmo, workshop } from './arsenal';
-import type { CombatEffect } from '../../../../packages/canonical-data/src/weapon-mods';
+import {
+  powerModes,
+  type CombatEffect,
+  type PowerMode,
+} from '../../../../packages/canonical-data/src/weapon-mods';
 import type { ArsenalWeapon } from '../../../../packages/canonical-data/src/arsenal';
 /** Any participant of the battle: a character from the library or a profile (step 4). */
 export type ActorId = string;
@@ -51,6 +55,8 @@ export interface BattleWeapon {
   spares: number | null;
   /** Combat effects of the workshop attachments and pattern (ruling 194). */
   combat: readonly CombatEffect[];
+  /** Power modes chosen with the attack (ruling 197); empty — none. */
+  powerModes: readonly PowerMode[];
 }
 /** Participants in initiative-independent order (the order they were added). */
 export const actorIds = (b: Battle): ActorId[] => Object.keys(b.roster);
@@ -88,6 +94,7 @@ export function battleWeapons(b: Battle, owner?: ActorId): BattleWeapon[] {
         count: w.count ?? 1,
         spares: w.spares ?? null,
         combat: built?.combat ?? [],
+        powerModes: loaded ? powerModes(loaded, w.mods ?? []) : [],
       };
     }),
   );

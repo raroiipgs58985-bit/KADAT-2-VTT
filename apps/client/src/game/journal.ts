@@ -688,6 +688,15 @@ export function describeEntry(
         summary: d.sling ? 'Отпущено и повисло на ремне (СД).' : 'Оружие брошено на пол (СД).',
         tone: 'info',
       };
+    case 'toggle-stock':
+      return {
+        ...base,
+        title: `${name((d.command as { actor: string }).actor)}: приклад ${d.folded ? 'сложен' : 'разложен'}`,
+        summary: d.folded
+          ? `${String(d.weaponName)}: НС −5, пока приклад сложен (СД).`
+          : `${String(d.weaponName)}: приклад разложен (СД).`,
+        tone: 'info',
+      };
     case 'deploy-shield':
       return {
         ...base,
@@ -716,6 +725,7 @@ export function describeEntry(
     case 'take-weapon-rejected':
     case 'drop-weapon-rejected':
     case 'deploy-shield-rejected':
+    case 'toggle-stock-rejected':
     case 'remove-barricade-rejected':
       return { ...base, title: 'Не удалось', summary: String(d.reason), tone: 'warning' };
     case 'turn-action-rejected':

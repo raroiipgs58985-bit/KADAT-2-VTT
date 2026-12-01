@@ -4,6 +4,7 @@ import type {
   ConditionInstance,
   MeleeGrip,
   MeleeWeaponInstance,
+  WeaponInstance,
   CombatActionState,
   CombatSession,
   DamageInput,
@@ -137,10 +138,13 @@ import {
   weaponKind,
   weaponProblem,
   isThrown,
+  rangedTemplate,
   type WeaponKind,
 } from './combatants';
 import type { ArsenalWeapon } from '../../../../packages/canonical-data/src/arsenal';
+import { applyPowerMode } from '../../../../packages/canonical-data/src/weapon-mods';
 import {
+  arsenal,
   isBow,
   plainCounterpart,
   armourById,
@@ -263,6 +267,8 @@ export interface EngineState {
   /** Smoke clouds (ruling 146): −20 to НС in, from or through them. */
   smokes?: { id: string; x: number; y: number; r: number; untilRound: number }[];
   /** «ЭМИ (Х)» fields (ruling 186): centre, radius, the к10 roll and the round it was made. */
+  /** Folded stocks («Складной приклад», ruling 197). */
+  folded?: Record<WeaponId, true>;
   /** Weapons whose «Символ Святости» already cancelled the fight's first jam (ruling 194). */
   jamSpared?: Record<WeaponId, true>;
   emis?: {
@@ -305,6 +311,8 @@ export interface EngineState {
 export interface AttackCommand {
   id: string;
   actor: ActorId;
+  /** Power mode of the weapon for this attack (ruling 197): its name; absent — the base one. */
+  power?: string;
   /** Shot from overwatch at the triggering enemy (rulings 177–178): the reaction, no ОД. */
   overwatch?: boolean;
   /** «Частокол» (Core palisade trigger): the free blow at a charging enemy, before its charge. */
@@ -621,7 +629,17 @@ function zoneArmour(
   const loss = state.armorLoss[key] ?? 0;
   // «Оборонительное» (ruling 180): a shield in hand adds its ОБ to the zone.
   const shield = withShield ? shieldArmour(b, state, command.target)[zone] : 0;
-  return { key, ob: Math.max(0, base - loss) + shield, base, loss, zone, shield };
+  // «Гарда» (ruling 197): a called attack at the arm holding the weapon meets +4 ОБ.
+  const guard =
+    command.calledLocation && zone === 'arms'
+      ? Math.max(
+          0,
+          ...battleWeapons(b, command.target)
+            .filter((w) => weaponInHandState(state, w.id))
+            .flatMap((w) => w.combat.flatMap((e) => (e.kind === 'hand-guard' ? [e.ob] : []))),
+        )
+      : 0;
+  return { key, ob: Math.max(0, base - loss) + shield + guard, base, loss, zone, shield };
 }
 /** ОБ by zones from the shields in the character's hands (ruling 180), the best per zone. */
 export function shieldArmour(b: Battle, state: EngineState, actor: ActorId) {
@@ -2652,6 +2670,7 @@ export function attackWeapon(b: Battle, weaponId: WeaponId): BattleWeapon | null
     name: 'Кулаки',
     arsenal: FISTS,
     combat: [],
+    powerModes: [],
     capacity: null,
     sling: false,
     count: 1,
@@ -3822,7 +3841,20 @@ function resolveAttack(
     emiLevelFor(b, state, command.actor) >= 2
       ? plainCounterpart(selected.arsenal!)
       : null;
-  const arsenalWeapon = plain ?? selected.arsenal!;
+  // Power modes (ruling 197): the mode's profile for this attack; the base one when none chosen
+  // (an accelerator has no base — its first mode).
+  const modes = selected.powerModes;
+  const powerMode = command.power
+    ? modes.find((m) => m.name === command.power)
+    : (modes.find((m) => !m.ops.length) ?? modes[0]);
+  if (command.power && !powerMode) throw new Error(`Нет режима мощности «${command.power}»`);
+  const powered =
+    !plain && powerMode?.ops.length ? applyPowerMode(arsenal, selected.arsenal!, powerMode) : null;
+  const arsenalWeapon = plain ?? powered ?? selected.arsenal!;
+  const powerRestore = powered
+    ? swapRangedTemplate(state, command.weapon, command.actor, powered)
+    : null;
+  if (powered) logs.push({ type: 'power-mode', weapon: selected.name, mode: powerMode!.name });
   const plainRestore = plain
     ? swapMeleeTemplate(state, command.weapon, command.actor, plain)
     : null;
@@ -4316,6 +4348,14 @@ function resolveAttack(
         value: -range.modifier,
         reason: 'Прицел: без штрафа дальности',
       });
+    const stock = effects.find((e) => e.kind === 'folding-stock');
+    if (stock && state.folded?.[command.weapon])
+      workshopMods.push({ key: 'mod-stock', value: stock.folded, reason: 'Приклад сложен' });
+    if (effects.some((e) => e.kind === 'ignore-engaged'))
+      ctx = {
+        ...ctx,
+        modifiers: ctx.modifiers.filter((m) => m.id !== `${command.id}:target-engaged`),
+      };
     if (effects.some((e) => e.kind === 'ignore-speed'))
       ctx = {
         ...ctx,
@@ -4590,6 +4630,7 @@ function resolveAttack(
           target: ref(command.target),
           weaponId: command.weapon,
           mode: command.calledLocation ? 'single' : mode,
+          ...(powerMode && powerMode.ammo !== 1 ? { ammoPerShot: powerMode.ammo } : {}),
           shotsRequested: shots,
           ...dualRequest,
           ...(squall ? { bonusDegrees: squall } : {}),
@@ -4977,6 +5018,7 @@ function resolveAttack(
   }
   if (fistsRestore) restoreFists(state, command.actor, fistsRestore);
   if (plainRestore) swapBack(state, command.weapon, plainRestore);
+  if (powerRestore) swapRangedBack(state, command.weapon, powerRestore);
   const damage = hits.map((hit) =>
     resolveHit(
       b,
@@ -5146,6 +5188,49 @@ function swapMeleeTemplate(
     },
   };
   return w.template;
+}
+/** The weapon's profile in a power mode (ruling 197); the base one when the mode is not set. */
+export function poweredWeapon(b: Battle, weaponId: WeaponId, power?: string): ArsenalWeapon | null {
+  const w = attackWeapon(b, weaponId);
+  if (!w?.arsenal) return null;
+  const mode = power
+    ? w.powerModes.find((m) => m.name === power)
+    : (w.powerModes.find((m) => !m.ops.length) ?? w.powerModes[0]);
+  return mode?.ops.length ? applyPowerMode(arsenal, w.arsenal, mode) : w.arsenal;
+}
+/** Puts a power mode's ranged profile on the weapon for one attack (ruling 197). */
+function swapRangedTemplate(
+  state: EngineState,
+  weaponId: WeaponId,
+  actor: ActorId,
+  powered: ArsenalWeapon,
+) {
+  const w = state.wounds.combat.weapons[weaponId];
+  if (!w) return null;
+  const template = rangedTemplate(weaponId, actor, powered);
+  state.wounds = {
+    ...state.wounds,
+    combat: {
+      ...state.wounds.combat,
+      weapons: { ...state.wounds.combat.weapons, [weaponId]: { ...w, template } },
+    },
+  };
+  return w.template;
+}
+function swapRangedBack(
+  state: EngineState,
+  weaponId: WeaponId,
+  template: WeaponInstance['template'],
+) {
+  const w = state.wounds.combat.weapons[weaponId];
+  if (!w) return;
+  state.wounds = {
+    ...state.wounds,
+    combat: {
+      ...state.wounds.combat,
+      weapons: { ...state.wounds.combat.weapons, [weaponId]: { ...w, template } },
+    },
+  };
 }
 function swapBack(
   state: EngineState,
@@ -7586,6 +7671,47 @@ export function removeBarricade(
     throw error;
   }
 }
+/** «Складной приклад» (ruling 197): the stock is folded or unfolded for the Free Action. */
+export function toggleStock(b: Battle, command: { id: string; actor: ActorId; weapon: WeaponId }) {
+  const state = getEngine(b);
+  try {
+    combatant(b, command.actor);
+    if (state.committed.includes(command.id)) throw new Error('Команда уже исполнена');
+    const w = weaponOf(b, command.weapon);
+    if (!w?.combat.some((e) => e.kind === 'folding-stock'))
+      throw new Error('У этого оружия нет складного приклада');
+    const folded = !state.folded?.[command.weapon];
+    const next = structuredClone(state);
+    if (combatStarted(b)) {
+      movementGate(state, command.actor);
+      const combat = state.wounds.combat;
+      const r = resolveCombatAction(
+        combat,
+        {
+          id: command.id,
+          type: 'free-action',
+          actor: ref(command.actor),
+          context: context(combat, command.actor),
+        },
+        noDice,
+      );
+      next.wounds = { ...next.wounds, combat: r.state };
+      next.committed.push(command.id);
+    }
+    const rest = { ...next.folded };
+    if (folded) rest[command.weapon] = true;
+    else delete rest[command.weapon];
+    next.folded = rest;
+    sync(b, next);
+    append(b, 'toggle-stock', { command, folded, weaponName: w.name, committed: true });
+    return { status: 'RESOLVED' as const };
+  } catch (error) {
+    append(b, 'toggle-stock-rejected', { command, ...engineReason(error), committed: false });
+    throw error;
+  }
+}
+/** Whether the weapon's stock is folded now. */
+export const stockFolded = (b: Battle, weapon: WeaponId) => !!getEngine(b).folded?.[weapon];
 /** Magazine, jam and reload progress of a ranged weapon now. */
 export function weaponState(b: Battle, weaponId: WeaponId) {
   const combat = getEngine(b).wounds.combat;

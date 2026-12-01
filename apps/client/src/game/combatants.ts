@@ -165,6 +165,9 @@ function rangedInstance(
     },
   };
 }
+/** The ranged profile the core uses for an Arsenal weapon (a power mode swaps it, ruling 197). */
+export const rangedTemplate = (id: string, owner: ActorId, w: ArsenalWeapon) =>
+  rangedInstance(id, owner, w).template;
 function magazine(id: string, w: ArsenalWeapon, rounds: number): AmmoContainerInstance {
   return {
     id: `${id}:mag`,

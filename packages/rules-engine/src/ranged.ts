@@ -130,7 +130,13 @@ export function prepareRangedAttack(
     request.shotsRequested,
   );
   const traits = weapon.template.traits ?? [];
-  const ammoNeeded = request.wideArc?.primaryId ? 0 : ammoForAttack(traits, request.shotsRequested);
+  // Power modes (ruling 197): `ammoPerShot` charges a shot, the attack spends at least one.
+  const ammoNeeded = request.wideArc?.primaryId
+    ? 0
+    : Math.max(
+        1,
+        Math.ceil(ammoForAttack(traits, request.shotsRequested) * (request.ammoPerShot ?? 1)),
+      );
   if (ammoNeeded > container.currentRounds) throw new Error('Insufficient ammunition');
   const weaponClass = effective.profile.weaponClass;
   const fromHands = (actor.talents ?? []).includes(HEAVY_FROM_HANDS_TALENT);

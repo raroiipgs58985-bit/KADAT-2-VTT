@@ -16,6 +16,8 @@ import {
   weaponDropped,
   weaponHanging,
   barricadeShield,
+  stockFolded,
+  poweredWeapon,
   pickUpCost,
   readyCost,
   reloadCost,
@@ -468,6 +470,8 @@ export interface AttackForm {
   weapon: WeaponId;
   mode: FireMode;
   shots: number;
+  /** Power mode of the weapon (ruling 197); absent or empty — the base one. */
+  power?: string | undefined;
   /** «Избирательная атака» (2 ОД): chosen location, or none for an ordinary attack. */
   called: CalledLocation | '';
   modifier: number;
@@ -531,7 +535,7 @@ export function AttackPanel(props: {
     : { level: 'blocked' as const, note: 'У персонажа нет оружия' };
   const modes =
     weapon?.arsenal && !weaponProblem(weapon.arsenal) && weaponKind(weapon.arsenal) === 'ranged'
-      ? fireModes(weapon.arsenal)
+      ? fireModes(poweredWeapon(props.battle, weapon.id, form.power) ?? weapon.arsenal)
       : [];
   // «Бой» A55: a heavy weapon without a support fires single shots only (−30).
   const heavy = weapon?.arsenal?.weaponClass === 'ТО';
@@ -578,7 +582,9 @@ export function AttackPanel(props: {
         Оружие
         <select
           value={weapon?.id ?? ''}
-          onChange={(e) => set({ weapon: e.target.value, mode: 'single', shots: 1 })}
+          onChange={(e) =>
+            set({ weapon: e.target.value, mode: 'single', shots: 1, power: undefined })
+          }
         >
           {own.map((w) => (
             <option key={w.id} value={w.id}>
@@ -587,6 +593,23 @@ export function AttackPanel(props: {
           ))}
         </select>
       </label>
+      {weapon && weapon.powerModes.length > 0 && (
+        <label>
+          Режим мощности
+          <select
+            aria-label="Режим мощности"
+            value={form.power ?? ''}
+            onChange={(e) => set({ power: e.target.value || undefined, mode: 'single', shots: 1 })}
+          >
+            {weapon.powerModes.map((p, i) => (
+              <option key={p.name} value={p.ops.length || i > 0 ? p.name : ''}>
+                {p.name}
+                {p.ammo !== 1 ? ` (расход ×${p.ammo < 1 ? '1/3' : p.ammo})` : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {modes.length > 0 && mode && (
         <div className="row">
           <label>
@@ -1027,6 +1050,8 @@ export function ActionsPanel(props: {
   /** Ruling 193: set a shield up as a barricade in a cell next to the actor. */
   onDeployShield?: (weapon: WeaponId, col: number, row: number, height: CoverHeight) => void;
   onRemoveBarricade?: (weapon: WeaponId, mode: 'take' | 'topple') => void;
+  /** «Складной приклад» (ruling 197): fold or unfold for the Free Action. */
+  onToggleStock?: (weapon: WeaponId) => void;
   onExtract?: (weapon: WeaponId) => void;
   /** «Первоклассный стрелок»: an aim as the Free Action, once a fight. */
   onFreeAim?: (type: 'quick-aim' | 'careful-aim') => void;
@@ -1263,6 +1288,33 @@ export function ActionsPanel(props: {
               canAct={props.canAct}
               onDeploy={props.onDeployShield!}
             />
+          ))}
+      {props.onToggleStock &&
+        all
+          .filter(
+            (w) =>
+              weaponInHand(props.battle, w.id) && w.combat.some((e) => e.kind === 'folding-stock'),
+          )
+          .map((w) => (
+            <div key={`stock-${w.id}`} className="weapon-actions">
+              <div>
+                <strong>{w.name}</strong>
+                <span className="muted small">
+                  {' '}
+                  · приклад {stockFolded(props.battle, w.id) ? 'сложен (НС −5)' : 'разложен'}
+                </span>
+              </div>
+              <div className="row">
+                <button
+                  type="button"
+                  disabled={!props.canAct}
+                  onClick={() => props.onToggleStock!(w.id)}
+                >
+                  {stockFolded(props.battle, w.id) ? 'Разложить приклад' : 'Сложить приклад'}{' '}
+                  <span className="muted small">СД</span>
+                </button>
+              </div>
+            </div>
           ))}
       {props.onRemoveBarricade &&
         Object.entries(props.battle.barricades ?? {})

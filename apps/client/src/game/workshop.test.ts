@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { createBattle, weaponOf } from './model';
 import { emptyCharacter } from './character';
 import { arsenal, matchWeaponByName, weaponTraits } from './arsenal';
-import { attack, getEngine, previewAttack, startCombat, takeWeapon, weaponInHand } from './engine';
+import {
+  attack,
+  getEngine,
+  previewAttack,
+  startCombat,
+  takeWeapon,
+  toggleStock,
+  poweredWeapon,
+  weaponState,
+  weaponInHand,
+} from './engine';
 import { fixedDice } from './dice';
 import {
   attachmentsFor,
@@ -85,6 +95,34 @@ describe('weapon workshop (ruling 194)', () => {
     expect(getEngine(b).wounds.combat.weapons['s:0']!.jammed).toBe(false);
     expect(getEngine(b).jamSpared?.['s:0']).toBe(true);
   });
+  it('power modes (ruling 197): a lasgun at «Максимальный» — +100 m, +2/+2, ×4 charges', () => {
+    const b = scene([]);
+    expect(weaponOf(b, 's:0')!.powerModes.map((m) => m.name)).toEqual([
+      'Штатный',
+      'Усиленный',
+      'Максимальный',
+    ]);
+    const max = poweredWeapon(b, 's:0', 'Максимальный')!;
+    expect(max.range.meters).toBe(200);
+    expect(max.damageText).toBe('1к10+5 Э');
+    expect(max.penetration).toBe(3);
+    attack(b, { ...shot, power: 'Максимальный' }, { roll: (s: number) => (s === 100 ? 50 : 1) });
+    expect(weaponState(b, 's:0').rounds).toBe(56);
+  });
+  it('folding stock (ruling 197): folded for the Free Action — НС −5; unfolded — none', () => {
+    const b = scene(['Складной приклад']);
+    toggleStock(b, { id: 'fold', actor: 's', weapon: 's:0' });
+    const p = previewAttack(b, shot);
+    expect(
+      p.status === 'ready' && p.modifiers.find((m) => m.label.includes('Приклад'))?.value,
+    ).toBe(-5);
+  });
+  it('«Прицел следопыт» lifts the −20 for a target in melee with others (ruling 197)', () => {
+    expect(attachmentsFor(arsenal, lasgun).map((a) => a.name)).toContain('Прицел следопыт');
+    expect(buildWeapon(arsenal, lasgun, ['Прицел следопыт']).combat).toEqual([
+      { kind: 'ignore-engaged' },
+    ]);
+  });
   it('quality (ruling 196): best melee — tests +10 and +1 damage; poor ranged — «Ненадёжное»', () => {
     const sword = matchWeaponByName('Меч')!;
     const best = buildWeapon(arsenal, sword, [], null, 'Лучшее');
@@ -93,8 +131,14 @@ describe('weapon workshop (ruling 194)', () => {
       { kind: 'ws', value: 10 },
       { kind: 'parry', value: 10 },
     ]);
+    // «Надёжное» лазгана и «Ненадёжное» низкого качества гасят друг друга (решение 197).
     const poor = buildWeapon(arsenal, lasgun, [], null, 'Низкое');
-    expect(weaponTraits(poor.weapon).traits.map((t) => t.name)).toContain('Ненадежное');
+    const names = weaponTraits(poor.weapon).traits.map((t) => t.name);
+    expect(names).not.toContain('Ненадежное');
+    expect(names).not.toContain('Надежное');
+    const stub = matchWeaponByName('Стаб-пистолет')!;
+    const poorStub = buildWeapon(arsenal, stub, [], null, 'Низкое');
+    expect(weaponTraits(poorStub.weapon).traits.map((t) => t.name)).toContain('Ненадежное');
   });
   it('«Микро» — range −¼; «Грозовой генератор» — «Дуга (8/5)» (ruling 196)', () => {
     expect(buildWeapon(arsenal, lasgun, ['Микро']).weapon.range.meters).toBe(75);

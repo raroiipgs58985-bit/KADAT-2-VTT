@@ -62,7 +62,17 @@
                 : 'Без штрафа дальности'
               : e.kind === 'first-jam-ignored'
                 ? 'Первая осечка в бою не происходит'
-                : 'Закреплено на опоре';
+                : e.kind === 'braced'
+                  ? 'Закреплено на опоре'
+                  : e.kind === 'cover'
+                    ? `Щиток: полуукрытие ОБ ${e.ob}`
+                    : e.kind === 'ignore-engaged'
+                      ? 'Без −20 по цели в ближнем бою'
+                      : e.kind === 'hand-guard'
+                        ? `ОБ ${e.ob} руки против целевых атак`
+                        : e.kind === 'folding-stock'
+                          ? `Приклад складывается за СД (сложен: НС ${e.folded})`
+                          : e.kind;
 
   function render() {
     const base = state.baseId ? W.weaponById(state.baseId) : null;

@@ -31,6 +31,7 @@ import {
   pickUpWeapon,
   deployShield,
   removeBarricade,
+  toggleStock,
   type TurnActionCommand,
   addCombatant,
   removeCombatant,
@@ -73,6 +74,7 @@ type Step =
       command: { id: string; actor: ActorId; weapon: string; keep?: string };
     }
   | { type: 'deploy-shield'; command: Parameters<typeof deployShield>[1] }
+  | { type: 'toggle-stock'; command: Parameters<typeof toggleStock>[1] }
   | { type: 'remove-barricade'; command: Parameters<typeof removeBarricade>[1] }
   | { type: 'footprint'; actor: ActorId; footprint: Footprint }
   | {
@@ -239,7 +241,11 @@ export function exportReplay(b: Battle): Replay {
       const r = entry.detail as { command: { id: string; actor: ActorId; weapon: string } };
       steps.push({ type: entry.type, command: r.command });
     }
-    if (entry.type === 'deploy-shield' || entry.type === 'remove-barricade') {
+    if (
+      entry.type === 'deploy-shield' ||
+      entry.type === 'remove-barricade' ||
+      entry.type === 'toggle-stock'
+    ) {
       const r = entry.detail as { command: never };
       steps.push({ type: entry.type, command: r.command });
     }
@@ -398,6 +404,7 @@ export function importReplay(value: unknown): Battle {
     else if (step.type === 'drop-weapon') dropWeapon(b, step.command);
     else if (step.type === 'pick-up-weapon') pickUpWeapon(b, step.command);
     else if (step.type === 'deploy-shield') deployShield(b, step.command);
+    else if (step.type === 'toggle-stock') toggleStock(b, step.command);
     else if (step.type === 'remove-barricade') removeBarricade(b, step.command);
     else if (step.type === 'turn-action') turnAction(b, step.command, dice(step.rolls));
     else if (step.type === 'footprint') setFootprint(b, step.actor, step.footprint);

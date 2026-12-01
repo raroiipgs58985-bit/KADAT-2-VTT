@@ -38,6 +38,8 @@ export interface RangedAttackRequest extends ActionRequest {
   readonly ignoreMalfunction?: boolean;
   /** The weapon stands on a support by its mount («Лафет», ruling 194). */
   readonly mounted?: boolean;
+  /** Charges spent per shot in a power mode (ruling 197); absent — 1. */
+  readonly ammoPerShot?: number;
   /**
    * Tactical advance («Бой» A62): 2 ОД, movement in a mode other than Run/Sprint plus the shot;
    * НС +0 step (Полудвижение), −10 fast step (Полное), −20 charge (Натиск, СКР × 3).

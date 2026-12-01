@@ -19,8 +19,10 @@ import {
   takeWeapon,
   dropWeapon,
   pickUpWeapon,
+  poweredWeapon,
   deployShield,
   removeBarricade,
+  toggleStock,
   weaponInHand,
   readyCost,
   combatStarted,
@@ -177,9 +179,12 @@ function attackCommandFrom(
     target: form.target,
     weapon: form.weapon,
     ...(() => {
-      const m = modeFor(weaponOf(battle, form.weapon)?.arsenal ?? null, form.mode);
+      const m = modeFor(poweredWeapon(battle, form.weapon, form.power), form.mode);
       return m ? { mode: m } : {};
     })(),
+    ...(form.power && weaponOf(battle, form.weapon)?.powerModes.some((p) => p.name === form.power)
+      ? { power: form.power }
+      : {}),
     ...(form.called ? { calledLocation: form.called } : {}),
     targetActivity: form.activity,
     modifier: form.modifier,
@@ -1440,6 +1445,11 @@ export function App() {
                           row,
                           height,
                         }),
+                      )
+                    }
+                    onToggleStock={(weapon) =>
+                      run((b) =>
+                        toggleStock(b, { id: commandId('stock'), actor: info.active, weapon }),
                       )
                     }
                     onRemoveBarricade={(weapon, mode) =>
