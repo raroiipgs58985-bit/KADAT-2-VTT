@@ -9,7 +9,7 @@
   const U = window.KadatUI;
   const esc = U.escape;
   const KEY = 'kadat.workshop.v1';
-  const state = { query: '', baseId: null, pattern: '', quality: 'Обычное', underbarrel: '', mods: [], name: '', saved: [] };
+  const state = { query: '', baseId: null, pattern: '', quality: 'Обычное', cartridge: '', underbarrel: '', mods: [], name: '', saved: [] };
   const refs = {};
 
   function load() {
@@ -89,7 +89,7 @@
       error = null;
     if (base)
       try {
-        built = W.build(base, state.mods, state.pattern || null, state.quality);
+        built = W.build(base, state.mods, state.pattern || null, state.quality, state.cartridge || null);
       } catch (e) {
         error = e.message;
       }
@@ -103,6 +103,17 @@
         base
           ? `<header class="stage-heading"><div class="stage-index">II</div><div><p class="stage-kicker">MODIFICATIO</p><h2>${esc(base.name)}</h2><p>Установку модулей (тест ТехЮз со штрафом редкости) решает ведущий.</p></div></header>
       <label>Название<input id="ws-name" value="${esc(state.name)}" placeholder="${esc(base.name)}"></label>
+      ${(() => {
+        const ammo = W.ammunitionFor(base);
+        return ammo.length
+          ? `<label>${base.sheet === 'Лаз' ? 'Батарея' : 'Боеприпас'}<select id="ws-cartridge"><option value="">— стандартный магазин —</option>${ammo
+              .map(
+                (a) =>
+                  `<option value="${esc(a.id)}"${a.id === state.cartridge ? ' selected' : ''}>${esc(a.name)}${a.capacity !== null ? ` (${a.capacity})` : ''}${a.rarity !== null ? ` · редкость ${a.rarity}` : ''}${a.restriction ? ` · ${esc(a.restriction)}` : ''}</option>`,
+              )
+              .join('')}</select></label>`
+          : '';
+      })()}
       <label>Качество<select id="ws-quality">${W.qualities.map((q) => `<option${q === state.quality ? ' selected' : ''}>${esc(q)}</option>`).join('')}</select></label>
       <label>Паттерн<select id="ws-pattern"><option value="">— без паттерна —</option>${patterns.map((p) => `<option value="${esc(W.patternId(p))}"${W.patternId(p) === state.pattern ? ' selected' : ''}>${esc(p.name)}${p.rarity !== null ? ` (редкость +${p.rarity})` : ''}</option>`).join('')}</select></label>
       <fieldset class="workshop-mods"><legend>Дополнения</legend>${
@@ -135,7 +146,7 @@
       state.saved
         .map(
           (s, i) =>
-            `<article class="workshop-saved"><div><strong>${esc(s.name)}</strong><br><small>${esc(W.weaponById(s.ref)?.name ?? s.ref)}${s.quality ? ` · ${esc(s.quality)}` : ''}${s.pattern ? ` · паттерн ${esc(s.pattern.split(':').slice(1).join(':'))}` : ''}${s.mods.length ? ` · ${esc(s.mods.join(', '))}` : ''}</small></div><div><button type="button" class="quiet" data-ws-edit="${i}">Изменить</button><button type="button" class="quiet" data-ws-remove="${i}">Убрать</button></div></article>`,
+            `<article class="workshop-saved"><div><strong>${esc(s.name)}</strong><br><small>${esc(W.weaponById(s.ref)?.name ?? s.ref)}${s.quality ? ` · ${esc(s.quality)}` : ''}${s.cartridge ? ` · ${esc(s.cartridge.split(':').slice(1).join(':'))}` : ''}${s.pattern ? ` · паттерн ${esc(s.pattern.split(':').slice(1).join(':'))}` : ''}${s.mods.length ? ` · ${esc(s.mods.join(', '))}` : ''}</small></div><div><button type="button" class="quiet" data-ws-edit="${i}">Изменить</button><button type="button" class="quiet" data-ws-remove="${i}">Убрать</button></div></article>`,
         )
         .join('') || '<p class="muted">Пусто.</p>'
     }`;
@@ -170,6 +181,7 @@
     section.addEventListener('change', (e) => {
       if (e.target.id === 'ws-pattern') state.pattern = e.target.value;
       else if (e.target.id === 'ws-quality') state.quality = e.target.value;
+      else if (e.target.id === 'ws-cartridge') state.cartridge = e.target.value;
       else if (e.target.id === 'ws-underbarrel') state.underbarrel = e.target.value;
       else if (e.target.dataset.wsMod) {
         const name = e.target.dataset.wsMod;
@@ -186,6 +198,7 @@
         state.baseId = b.dataset.wsBase;
         state.pattern = '';
         state.quality = 'Обычное';
+        state.cartridge = '';
         state.underbarrel = '';
         state.mods = [];
         state.name = '';
@@ -197,6 +210,7 @@
           mods: [...state.mods],
           ...(state.pattern ? { pattern: state.pattern } : {}),
           ...(state.quality !== 'Обычное' ? { quality: state.quality } : {}),
+          ...(state.cartridge ? { cartridge: state.cartridge } : {}),
           ...(state.underbarrel && (state.mods.includes('Подствольный гранатомёт') || state.pattern === 'Лаз:Аккатран')
             ? { underbarrel: state.underbarrel }
             : {}),
@@ -214,6 +228,7 @@
           mods: s.mods,
           pattern: s.pattern ?? '',
           quality: s.quality ?? 'Обычное',
+          cartridge: s.cartridge ?? '',
           underbarrel: s.underbarrel ?? '',
           name: s.name,
           query: W.weaponById(s.ref)?.name ?? '',
@@ -240,6 +255,7 @@
       mods: [...s.mods],
       ...(s.pattern ? { pattern: s.pattern } : {}),
       ...(s.quality ? { quality: s.quality } : {}),
+      ...(s.cartridge ? { cartridge: s.cartridge } : {}),
       ...(s.underbarrel ? { underbarrel: s.underbarrel } : {}),
     }));
 })();

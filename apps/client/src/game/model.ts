@@ -77,7 +77,8 @@ export function battleWeapons(b: Battle, owner?: ActorId): BattleWeapon[] {
       const loaded = w.ref ? (withAmmo(weaponById(w.ref), w.ammo) ?? null) : null;
       // Workshop (ruling 194): the pattern and attachments change the profile.
       const built =
-        loaded && (w.mods?.length || w.pattern || (w.quality && w.quality !== 'Обычное'))
+        loaded &&
+        (w.mods?.length || w.pattern || w.cartridge || (w.quality && w.quality !== 'Обычное'))
           ? workshop(loaded, w)
           : null;
       const arsenal = built?.weapon ?? loaded;

@@ -6,6 +6,7 @@
  */
 import {
   propertyRef,
+  type ArsenalAmmunition,
   type ArsenalAttachment,
   type ArsenalDataset,
   type ArsenalPattern,
@@ -32,6 +33,21 @@ export type CombatEffect =
   | { readonly kind: 'ignore-engaged' }
   /** The −20 for a target in melee with others is −10 (Аккатран, ruling 200). */
   | { readonly kind: 'engaged-half' }
+  /** «Бласт-модуль»: after its shot the weapon is worn while the module stays in. */
+  | { readonly kind: 'blast-wear' }
+  /** «Донна Анна»: on this roll or more the shell blows up in the weapon around the shooter. */
+  | { readonly kind: 'weapon-explosion'; readonly from: number; readonly radius: number }
+  /** «А-болт»: everyone within `kill` m destroyed, within `reach` m — `damage`. */
+  | {
+      readonly kind: 'annihilation';
+      readonly kill: number;
+      readonly reach: number;
+      readonly damage: {
+        readonly count: number;
+        readonly sides: number;
+        readonly modifier: number;
+      };
+    }
   /** Плазма Астартес: the maximal mode holds up to `limit` shots in a row, then overheats. */
   | { readonly kind: 'rmp-streak'; readonly limit: number }
   /** «Безотказный»: no jams (Востроя, ruling 200). */
@@ -67,6 +83,14 @@ export type ModOp =
       readonly long: number | null;
     }
   | { readonly op: 'reload'; readonly add: number }
+  | { readonly op: 'damage-type'; readonly to: string }
+  | {
+      readonly op: 'damage-profile';
+      readonly count: number;
+      readonly sides: number;
+      readonly modifier: number;
+      readonly type: string;
+    }
   | {
       readonly op: 'rof-add';
       readonly short?: number;
@@ -594,6 +618,20 @@ export function applyProfileOp(
       };
       break;
     }
+    case 'damage-type':
+      if (w.damage) w = { ...w, damage: { ...w.damage, type: op.to as typeof w.damage.type } };
+      break;
+    case 'damage-profile':
+      w = {
+        ...w,
+        damage: {
+          count: op.count,
+          sides: op.sides,
+          modifier: op.modifier,
+          type: op.type as NonNullable<ArsenalWeapon['damage']>['type'],
+        },
+      };
+      break;
     case 'trait-dice': {
       const target = propertyRef(dataset, op.name);
       const name = target.property ?? target.name;
@@ -638,11 +676,16 @@ function withDamageText(w: ArsenalWeapon): ArsenalWeapon {
  * an error: the workshop offers only those that fit.
  */
 export function buildWeapon(
-  dataset: Pick<ArsenalDataset, 'properties' | 'attachments' | 'armourTraits' | 'patterns'>,
+  dataset: Pick<
+    ArsenalDataset,
+    'properties' | 'attachments' | 'armourTraits' | 'patterns' | 'ammunition'
+  >,
   base: ArsenalWeapon,
   mods: readonly string[],
   pattern?: string | null,
   quality: Quality = 'Обычное',
+  /** Loaded ammunition (battery or shell, `ammunitionId`, ruling 202). */
+  cartridge?: string | null,
 ): WorkshopResult {
   let w: ArsenalWeapon = base;
   const combat: CombatEffect[] = [],
@@ -707,6 +750,19 @@ export function buildWeapon(
       )
         apply(name, op);
     if (rule.open) open.push({ item: name, what: rule.open });
+  }
+  // Боеприпас (решение 202): последним — свойства и ёмкость батареи.
+  if (cartridge) {
+    const a = dataset.ammunition.find((x) => ammunitionId(x) === cartridge);
+    const rule = AMMO_RULES[cartridge];
+    if (!a || !rule) throw new Error(`Нет такого боеприпаса: ${cartridge}`);
+    if (!rule.fits(base)) throw new Error(`«${a.name}» не подходит к ${base.name}`);
+    for (const op of rule.ops)
+      if ((!op.ifHas || has(w, op.ifHas)) && (!op.unlessHas || !has(w, op.unlessHas)))
+        apply(a.name, op);
+    if (rule.capacity) w = { ...w, magazine: rule.capacity(base) };
+    if (rule.open) open.push({ item: a.name, what: rule.open });
+    if (a.restriction) notes.push(`${a.name}: ${a.restriction}.`);
   }
   w = withDamageText(w);
   return { weapon: w, combat, notes, open, sling, rarity };
@@ -1306,4 +1362,234 @@ export function applyPowerMode(
     } else out = applyProfileOp(dataset, out, op);
   }
   return withDamageText(out);
+}
+
+/** An ammunition of «Лаз» (batteries) or «Болт» (shells): its id is `sheet:name` (ruling 202). */
+export const ammunitionId = (a: Pick<ArsenalAmmunition, 'sheet' | 'name'>) =>
+  `${a.sheet}:${a.name}`;
+interface AmmoRule extends ModRule {
+  /** Charges a battery holds for this weapon; absent — the weapon's own magazine. */
+  readonly capacity?: (w: ArsenalWeapon) => number;
+}
+const las = (w: ArsenalWeapon) => w.sheet === 'Лаз';
+const hotShot = (w: ArsenalWeapon) => /хот-?шот/i.test(w.name);
+const multiLas = (w: ArsenalWeapon) => /мультилазер/i.test(w.name);
+const lascannon = (w: ArsenalWeapon) => /лазпушк|лаз-пушк/i.test(w.name);
+/** Batteries «в основном для стандартных лазганов … редко для лазпистолетов» — П и ОС. */
+const battery = (w: ArsenalWeapon) => las(w) && cls('П', 'ОС')(w);
+/** «Силовые блоки применимы к лаз оружию П, ОС и ТО класса». */
+const powerPack = (w: ArsenalWeapon) => las(w) && cls('П', 'ОС', 'ТО')(w);
+const bolt = (w: ArsenalWeapon) => w.sheet === 'Болт' && isRanged(w);
+/**
+ * Ammunition rules by `ammunitionId` (ruling 202), read from the «Свойства» text of each row.
+ * What does not change the profile (charging, restrictions) is a note; what needs a rule not in
+ * the VTT is `open`.
+ */
+export const AMMO_RULES: Readonly<Record<string, AmmoRule>> = {
+  'Лаз:Вспышка': {
+    fits: (w) => battery(w) && !hotShot(w),
+    capacity: () => 1,
+    ops: [
+      { op: 'damage', add: 1 },
+      { op: 'pen', add: 5 },
+      { op: 'add', raw: 'Разрывное' },
+      { op: 'add', raw: 'Деструктор (1)' },
+      { op: 'add', raw: 'Ненадёжное' },
+    ],
+  },
+  'Лаз:Бласт-модуль': {
+    fits: battery,
+    capacity: () => 1,
+    ops: [
+      { op: 'damage-dice', add: 2 },
+      { op: 'pen', add: 4 },
+      { op: 'add', raw: 'Перегрев' },
+      { op: 'add', raw: 'Разрывное' },
+      { op: 'add', raw: 'Разящее (4)' },
+      { op: 'add', raw: 'Ненадёжное' },
+      { op: 'add', raw: 'Перезарядка' },
+      // Пока стоит бласт-модуль, после выстрела: без Надёжного и Точного, с Ненадёжным и
+      // Неточным (решение 203).
+      c({ kind: 'blast-wear' }),
+    ],
+  },
+  'Лаз:Укреплённая': {
+    fits: battery,
+    capacity: () => 60,
+    ops: [
+      { op: 'add', raw: 'Надёжное' },
+      n('Зарядка от света +1 заряд за 5 минут; после зарядки в огне теряет Надёжность.'),
+    ],
+  },
+  'Лаз:Стандартная': {
+    fits: battery,
+    capacity: () => 60,
+    ops: [n('Зарядка от света и тепла; от огня — оружие получает Ненадёжное.')],
+  },
+  'Лаз:Увеличенная': {
+    fits: battery,
+    capacity: () => 90,
+    ops: [n('Зарядка от света и тепла; от огня — оружие получает Ненадёжное.')],
+  },
+  'Лаз:Малый силовой блок': {
+    fits: powerPack,
+    // «Вмещает 30 зарядов для хэл оружия, 6 для мультилазера, и 1 для лаз пушки».
+    capacity: (w) => (lascannon(w) ? 1 : multiLas(w) ? 6 : hotShot(w) ? 30 : 240),
+    ops: [n('Носится на поясе; полный заряд от сети за 1 час.')],
+  },
+  'Лаз:Силовой блок': {
+    fits: powerPack,
+    // «лаз оружия 2000 зарядов; Хотшот оружия 250 зарядов; Мультилазеров 50, Лаз пушек 10».
+    capacity: (w) => (lascannon(w) ? 10 : multiLas(w) ? 50 : hotShot(w) ? 250 : 2000),
+    ops: [
+      n('Блок имеет 6 ОБ и при пробитии брони выходит из строя; восполняется генератором вне боя.'),
+    ],
+  },
+  'Лаз:Батарея Святого Олания': {
+    fits: battery,
+    capacity: () => 40,
+    ops: [
+      { op: 'add', raw: 'Освященное' },
+      { op: 'add', raw: 'Надёжное' },
+      { op: 'add', raw: 'Разящее' },
+      n('«Святое» считается свойством «Освящённое».'),
+    ],
+  },
+  'Лаз:Одноразовая': {
+    fits: battery,
+    capacity: () => 20,
+    ops: [{ op: 'add', raw: 'Ненадёжное' }, n('Нельзя перезаряжать.')],
+  },
+  'Болт:Крак': {
+    fits: bolt,
+    ops: [
+      { op: 'pen', add: 3 },
+      { op: 'trait-scale', name: 'Взрыв', add: 1 },
+      { op: 'add', raw: 'Деструктор (1)', unlessHas: 'Деструктор' },
+    ],
+  },
+  'Болт:Драконий огонь': {
+    fits: bolt,
+    ops: [
+      { op: 'add', raw: 'Взрыв (2)' },
+      { op: 'add', raw: 'Оглушающее (0)' },
+      { op: 'remove', name: 'Деструктор' },
+      n('Поражает цели в негерметичных укрытиях.'),
+    ],
+  },
+  'Болт:Буря': {
+    fits: bolt,
+    ops: [
+      { op: 'damage-type', to: 'Э' },
+      { op: 'add', raw: 'ЭМИ (0)' },
+      { op: 'add', raw: 'Шоковое (1)' },
+      { op: 'pen', add: 2 },
+    ],
+  },
+  'Болт:Инферно': {
+    fits: bolt,
+    ops: [
+      { op: 'add', raw: 'Огненное (2к10)' },
+      { op: 'add', raw: 'След (1к5)' },
+      { op: 'remove', name: 'Взрыв' },
+      { op: 'add', raw: 'Локальный взрыв (0.25)' },
+    ],
+  },
+  'Болт:Тихие болты': {
+    fits: bolt,
+    ops: [
+      { op: 'range', mul: 2 / 3 },
+      { op: 'add', raw: 'Тихое' },
+      { op: 'damage', add: -2 },
+      { op: 'remove', name: 'Взрыв' },
+      { op: 'remove', name: 'Деструктор' },
+    ],
+  },
+  'Болт:Кракен': {
+    fits: bolt,
+    ops: [
+      { op: 'remove', name: 'Взрыв' },
+      { op: 'pen', add: 5 },
+      { op: 'range', mul: 1.5 },
+    ],
+  },
+  'Болт:Метал Шторм': {
+    fits: bolt,
+    ops: [
+      { op: 'trait-scale', name: 'Взрыв', add: 2 },
+      { op: 'damage', add: -2 },
+      { op: 'pen', add: -2 },
+      { op: 'remove', name: 'Деструктор' },
+    ],
+  },
+  'Болт:Месть': {
+    fits: bolt,
+    ops: [
+      { op: 'damage-type', to: 'Э' },
+      { op: 'pen', add: 6 },
+      { op: 'trait-scale', name: 'Деструктор', add: 1, ifHas: 'Деструктор' },
+      { op: 'add', raw: 'Деструктор (1)', unlessHas: 'Деструктор' },
+      { op: 'add', raw: 'Перегрев' },
+    ],
+  },
+  'Болт:Гиена огненная': {
+    fits: bolt,
+    ops: [
+      { op: 'add', raw: 'Токсичное (5/5)' },
+      { op: 'add', raw: 'Разящее (4)' },
+    ],
+  },
+  'Болт:Искатель': {
+    fits: bolt,
+    ops: [c({ kind: 'bs', value: 10, when: 'always' }), n('Тепловое наведение через авточувства.')],
+  },
+  'Болт:Корвид': {
+    fits: bolt,
+    ops: [
+      c({ kind: 'bs', value: 10, when: 'always' }),
+      { op: 'range', mul: 3 },
+      { op: 'damage', add: 2 },
+      { op: 'pen', add: 2 },
+      n('Половина штрафов за маскировку цели; наведение через авточувства.'),
+    ],
+  },
+  'Болт:Осколки Крови': {
+    fits: bolt,
+    ops: [
+      { op: 'add', raw: 'Калечащее (5)' },
+      { op: 'add', raw: 'Разящее' },
+    ],
+  },
+  'Болт:Донна Анна': {
+    fits: bolt,
+    ops: [
+      { op: 'damage-profile', count: 6, sides: 10, modifier: 20, type: 'Э' },
+      { op: 'pen', set: 20 },
+      { op: 'add', raw: 'Плавящее (У)' },
+      { op: 'add', raw: 'Рад' },
+      { op: 'add', raw: 'Фон (5)' },
+      { op: 'add', raw: 'Взрыв (5)' },
+      // На 98–100 взрыв в оружии: урон выстрела, «Взрыв (5)» с центром на стрелке (решение 203).
+      c({ kind: 'weapon-explosion', from: 98, radius: 5 }),
+    ],
+  },
+  'Болт:А-болт': {
+    fits: bolt,
+    // Огромный взрыв (решение 203): в 50 м всё уничтожено, в 51–250 м — 5к10+50 В; защита полями
+    // пока не учитывается.
+    ops: [
+      c({
+        kind: 'annihilation',
+        kill: 50,
+        reach: 250,
+        damage: { count: 5, sides: 10, modifier: 50 },
+      }),
+    ],
+  },
+};
+export function ammunitionFor(
+  dataset: Pick<ArsenalDataset, 'ammunition'>,
+  w: ArsenalWeapon,
+): ArsenalAmmunition[] {
+  return dataset.ammunition.filter((a) => AMMO_RULES[ammunitionId(a)]?.fits(w));
 }

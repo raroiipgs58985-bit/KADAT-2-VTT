@@ -127,4 +127,50 @@ describe('workshop attachments in a fight (ruling 197)', () => {
     plasmaStandard(b, { id: 'std', actor: 's', weapon: 's:0' }, { roll: () => 5 });
     expect(rmpStreak(b, 's:0')).toBeNull();
   });
+  it('ammunition (ruling 203): «Бласт-модуль» wears the weapon; «А-болт» destroys within 50 m', () => {
+    const las = matchWeaponByName('Лазган')!;
+    const blastB = createBattle([
+      {
+        character: {
+          ...emptyCharacter('s', 'Стрелок'),
+          weapons: [{ name: las.name, ref: las.id, cartridge: 'Лаз:Бласт-модуль' }],
+        },
+        side: 'a',
+        at: { x: 5.5, y: 10.5 },
+        id: 's',
+      },
+      { character: emptyCharacter('t', 'Цель'), side: 'b', at: { x: 25.5, y: 10.5 }, id: 't' },
+    ]);
+    if (!weaponInHand(blastB, 's:0')) takeWeapon(blastB, { id: 'take', actor: 's', weapon: 's:0' });
+    startCombat(blastB, fixedDice('10:9,10:2'));
+    attack(blastB, blow, { roll: (s: number) => (s === 100 ? 90 : 3) });
+    expect(getEngine(blastB).blastWorn?.['s:0']).toBe(true);
+
+    const bolter = matchWeaponByName('Болтер')!;
+    const b = createBattle([
+      {
+        character: {
+          ...emptyCharacter('s', 'Стрелок'),
+          weapons: [{ name: bolter.name, ref: bolter.id, cartridge: 'Болт:А-болт' }],
+        },
+        side: 'a',
+        at: { x: 5.5, y: 10.5 },
+        id: 's',
+      },
+      { character: emptyCharacter('t', 'Цель'), side: 'b', at: { x: 60.5, y: 10.5 }, id: 't' },
+      {
+        character: { ...emptyCharacter('u', 'Дальше'), wounds: 200 },
+        side: 'b',
+        at: { x: 59.5, y: 2.5 },
+        id: 'u',
+      },
+    ]);
+    if (!weaponInHand(b, 's:0')) takeWeapon(b, { id: 'take', actor: 's', weapon: 's:0' });
+    startCombat(b, fixedDice('10:9,10:5,10:2'));
+    expect(weaponOf(b, 's:0')!.combat.some((e) => e.kind === 'annihilation')).toBe(true);
+    attack(b, blow, { roll: (s: number) => (s === 100 ? 45 : 3) });
+    expect(getEngine(b).wounds.actors['t']!.life.status).toBe('DEAD');
+    expect(getEngine(b).wounds.actors['u']!.life.status).toBe('DEAD');
+    expect(getEngine(b).wounds.actors['s']!.damageTaken).toBeGreaterThan(0);
+  });
 });

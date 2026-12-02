@@ -164,6 +164,79 @@ export interface ArsenalPattern {
   readonly rarity: number | null;
   readonly source: SourceRef;
 }
+/**
+ * A magazine type of a weapon sheet: las batteries («Батареи лаз оружия», лист «Лаз») and bolt
+ * shells («Боеприпасы», лист «Болт»). Properties are kept as written (rulings 202).
+ */
+export interface ArsenalAmmunition {
+  readonly sheet: string;
+  readonly kind: 'battery' | 'shell';
+  readonly name: string;
+  /** «Ёмкость» of a battery; null for shells (the weapon's magazine). */
+  readonly capacity: number | null;
+  readonly mass: string | null;
+  readonly rarity: number | null;
+  readonly text: string;
+  /** «Ограничения» («Только для Астартес» …); null — none. */
+  readonly restriction: string | null;
+  readonly description: string;
+  readonly source: SourceRef;
+}
+function ammunitionEntries(
+  las: readonly (readonly Cell[])[],
+  bolt: readonly (readonly Cell[])[],
+): ArsenalAmmunition[] {
+  const out: ArsenalAmmunition[] = [];
+  const num = (c: Cell | undefined) => {
+    const v = str(c).replace(',', '.');
+    return v === '' || Number.isNaN(Number(v)) ? null : Number(v);
+  };
+  // Лаз: the table under «Батареи | Ёмкость | Масса, кг | Редкость | Свойства | Описание».
+  const head = las.findIndex((r) => norm(str(r[0])) === 'батареи' && /ёмкост/i.test(str(r[1])));
+  if (head >= 0)
+    for (let i = head + 1; i < las.length && str(las[i]?.[0]); i++) {
+      const r = las[i]!;
+      out.push({
+        sheet: 'Лаз',
+        kind: 'battery',
+        name: str(r[0]),
+        capacity: num(r[1]),
+        mass: str(r[2]) || null,
+        rarity: num(r[3]),
+        text: str(r[4]),
+        restriction: null,
+        description: str(r[5]),
+        source: { sheet: 'Лаз', row: i + 1 },
+      });
+    }
+  // Болт: columns from «Название боеприпаса | Свойства | … | Ограничения | … | Редкость».
+  const hi = bolt.findIndex((r) => r.some((c) => norm(str(c)) === 'название боеприпаса'));
+  if (hi >= 0) {
+    const h = bolt[hi]!.map((c) => norm(str(c)));
+    const col = (name: string) => h.findIndex((c) => c === name);
+    const [n, lim, rar] = [col('название боеприпаса'), col('ограничения'), col('редкость')];
+    const text = h.findIndex((c, k) => k > n && c === 'свойства');
+    for (let i = hi + 1; i < bolt.length; i++) {
+      const r = bolt[i]!;
+      const name = str(r[n]);
+      if (!name || !str(r[text])) continue;
+      const restriction = str(r[lim]);
+      out.push({
+        sheet: 'Болт',
+        kind: 'shell',
+        name,
+        capacity: null,
+        mass: null,
+        rarity: num(r[rar]),
+        text: str(r[text]),
+        restriction: restriction && restriction !== '-' ? restriction : null,
+        description: '',
+        source: { sheet: 'Болт', row: i + 1 },
+      });
+    }
+  }
+  return out;
+}
 /** «Свойства брони» at the end of the «Броня» sheet (Флак, Керамит, Поддоспешник …). */
 export interface ArsenalArmourTrait {
   readonly name: string;
@@ -184,6 +257,7 @@ export interface ArsenalDataset {
   readonly fields: readonly ArsenalField[];
   readonly attachments: readonly ArsenalAttachment[];
   readonly patterns: readonly ArsenalPattern[];
+  readonly ammunition: readonly ArsenalAmmunition[];
   readonly armourTraits: readonly ArsenalArmourTrait[];
   readonly issues: readonly ImportIssue[];
   /** Author corrections applied on import (src/corrections.ts). */
@@ -469,6 +543,7 @@ export function importArsenal(original: ArsenalSnapshot): ArsenalDataset {
   );
   const attachments = attachmentEntries(sheet('Дополнения к оружию'), 'Дополнения к оружию');
   const armourTraits = armourTraitEntries(sheet('Броня'), 'Броня');
+  const ammunition = ammunitionEntries(sheet('Лаз'), sheet('Болт'));
   const resolve = makeResolver(properties, attachments, armourTraits);
   const ids = new Set<string>();
   const idFor = (sheetName: string, name: string, row: number) => {
@@ -702,6 +777,7 @@ export function importArsenal(original: ArsenalSnapshot): ArsenalDataset {
     fields,
     attachments,
     patterns,
+    ammunition,
     armourTraits,
     issues,
     corrections,

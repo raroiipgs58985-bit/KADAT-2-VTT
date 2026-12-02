@@ -19,6 +19,7 @@ import {
   buildWeapon,
   patternsFor,
   powerModes,
+  ammunitionFor,
   PATTERN_RULES,
 } from '../../../../packages/canonical-data/src/weapon-mods';
 
@@ -200,5 +201,47 @@ describe('weapon workshop (ruling 194)', () => {
     const voss = buildWeapon(arsenal, lasgun, [], 'Лаз:Восс').weapon;
     expect(voss.mass.kg).toBe(2.4);
     expect(voss.damage!.modifier).toBe(lasgun.damage!.modifier - 1);
+  });
+  it('batteries (ruling 202): capacity and properties; power packs by the weapon', () => {
+    expect(ammunitionFor(arsenal, lasgun).map((a) => a.name)).toContain('Вспышка');
+    const big = buildWeapon(arsenal, lasgun, [], null, 'Обычное', 'Лаз:Увеличенная');
+    expect(big.weapon.magazine).toBe(90);
+    const hot = matchWeaponByName('Хот-шот лазган')!;
+    expect(() => buildWeapon(arsenal, hot, [], null, 'Обычное', 'Лаз:Вспышка')).toThrow(
+      /не подходит/,
+    );
+    expect(buildWeapon(arsenal, hot, [], null, 'Обычное', 'Лаз:Силовой блок').weapon.magazine).toBe(
+      250,
+    );
+    const flash = buildWeapon(arsenal, lasgun, [], null, 'Обычное', 'Лаз:Вспышка').weapon;
+    expect(flash.magazine).toBe(1);
+    expect(flash.penetration).toBe(lasgun.penetration! + 5);
+  });
+  it('bolt shells (ruling 202): Крак and Буря', () => {
+    const bolter = matchWeaponByName('Болтер')!;
+    const krak = buildWeapon(arsenal, bolter, [], null, 'Обычное', 'Болт:Крак').weapon;
+    expect(krak.penetration).toBe(bolter.penetration! + 3);
+    const traits = weaponTraits(krak).traits;
+    expect(traits.find((t) => t.name === 'Взрыв')?.value).toBe(1.5);
+    expect(traits.find((t) => t.name === 'Деструктор')?.value).toBe(1);
+    const storm = buildWeapon(arsenal, bolter, [], null, 'Обычное', 'Болт:Буря').weapon;
+    expect(storm.damage!.type).toBe('Э');
+  });
+  it('the battle loads the battery: a full magazine of its capacity', () => {
+    const w = matchWeaponByName('Лазган')!;
+    const b = createBattle([
+      {
+        character: {
+          ...emptyCharacter('s', 'Стрелок'),
+          weapons: [{ name: w.name, ref: w.id, cartridge: 'Лаз:Увеличенная' }],
+        },
+        side: 'a',
+        at: { x: 5.5, y: 10.5 },
+        id: 's',
+      },
+      { character: emptyCharacter('t', 'Цель'), side: 'b', at: { x: 15.5, y: 10.5 }, id: 't' },
+    ]);
+    startCombat(b, fixedDice('10:9,10:2'));
+    expect(weaponState(b, 's:0').rounds).toBe(90);
   });
 });

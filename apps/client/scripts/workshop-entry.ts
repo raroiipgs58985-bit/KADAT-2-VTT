@@ -7,6 +7,8 @@ import {
   buildWeapon,
   patternId,
   patternsFor,
+  ammunitionFor,
+  ammunitionId,
   QUALITIES,
   qualityRarity,
   type Quality,
@@ -22,6 +24,9 @@ const usable = arsenal.weapons.filter((w) => !weaponProblem(w));
   patternId,
   // «Подствольный гранатомёт» (ruling 197): the grenades it fires.
   underbarrelGrenades: () => underbarrelGrenades().map((g) => ({ id: g.id, name: g.name })),
+  // Batteries and bolt shells (ruling 202).
+  ammunitionFor: (w: Parameters<typeof ammunitionFor>[1]) =>
+    ammunitionFor(arsenal, w).map((a) => ({ ...a, id: ammunitionId(a) })),
   qualities: QUALITIES,
   qualityRarity,
   build: (
@@ -29,5 +34,6 @@ const usable = arsenal.weapons.filter((w) => !weaponProblem(w));
     mods: string[],
     pattern: string | null,
     quality: Quality = 'Обычное',
-  ) => buildWeapon(arsenal, w, mods, pattern, quality),
+    cartridge: string | null = null,
+  ) => buildWeapon(arsenal, w, mods, pattern, quality, cartridge),
 };

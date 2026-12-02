@@ -439,9 +439,15 @@ export function workshop(
     readonly mods?: readonly string[];
     readonly pattern?: string;
     readonly quality?: Quality;
+    readonly cartridge?: string;
   },
 ): WorkshopResult {
-  const key = JSON.stringify([choice.mods ?? [], choice.pattern ?? null, choice.quality ?? null]);
+  const key = JSON.stringify([
+    choice.mods ?? [],
+    choice.pattern ?? null,
+    choice.quality ?? null,
+    choice.cartridge ?? null,
+  ]);
   let byChoice = built.get(base);
   if (!byChoice) built.set(base, (byChoice = new Map()));
   const hit = byChoice.get(key);
@@ -452,6 +458,7 @@ export function workshop(
     choice.mods ?? [],
     choice.pattern ?? null,
     choice.quality ?? 'Обычное',
+    choice.cartridge ?? null,
   );
   byChoice.set(key, result);
   return result;

@@ -274,6 +274,8 @@ export interface EngineState {
   armourIgnored?: string;
   /** Плазма Астартес (ruling 201): shots fired in the maximal mode in a row, by weapon. */
   rmpStreak?: Record<WeaponId, number>;
+  /** Weapons worn by a «Бласт-модуль» shot (ruling 203). */
+  blastWorn?: Record<WeaponId, true>;
   /** Charges of «Аварийные клапаны» spent this fight, by weapon (ruling 197). */
   ventsUsed?: Record<WeaponId, number>;
   /** Folded stocks («Складной приклад», ruling 197). */
@@ -3914,8 +3916,22 @@ function resolveAttack(
     ? modes.find((m) => m.name === command.power)
     : (modes.find((m) => !m.ops.length) ?? modes[0]);
   if (command.power && !powerMode) throw new Error(`Нет режима мощности «${command.power}»`);
-  const powered =
+  const moded =
     !plain && powerMode?.ops.length ? applyPowerMode(arsenal, selected.arsenal!, powerMode) : null;
+  // «Бласт-модуль» (ruling 203): after its shot, while it stays in — worn.
+  const worn = !plain && !!state.blastWorn?.[command.weapon];
+  const powered = worn
+    ? applyPowerMode(arsenal, moded ?? selected.arsenal!, {
+        name: 'Износ бласт-модулем',
+        ammo: 1,
+        ops: [
+          { op: 'remove', name: 'Надёжное' },
+          { op: 'remove', name: 'Точное' },
+          { op: 'add', raw: 'Ненадёжное' },
+          { op: 'add', raw: 'Неточное' },
+        ],
+      })
+    : moded;
   const arsenalWeapon = plain ?? powered ?? selected.arsenal!;
   const powerRestore = powered
     ? swapRangedTemplate(state, command.weapon, command.actor, powered)
@@ -4816,6 +4832,28 @@ function resolveAttack(
     if (result.malfunctionIgnored) state.jamSpared = { ...state.jamSpared, [command.weapon]: true };
     if (result.overheatIgnored)
       ventHits = ventCone(b, state, command, { ...info, degrees: 0 }, rng, logs);
+    // Ammunition effects (ruling 203).
+    if (selected.combat.some((e) => e.kind === 'blast-wear') && result.shotsFired > 0)
+      state.blastWorn = { ...state.blastWorn, [command.weapon]: true };
+    const explosion = selected.combat.find((e) => e.kind === 'weapon-explosion');
+    if (explosion?.kind === 'weapon-explosion' && result.check.rawRoll >= explosion.from) {
+      logs.push({ type: 'weapon-explosion', weapon: selected.name });
+      const inWeapon = resolveBlasts(
+        b,
+        state,
+        command,
+        { ...info, degrees: 0 },
+        1,
+        { radius: explosion.radius, local: false },
+        rng,
+        logs,
+        posOf(b, command.actor),
+      );
+      blasts = [...((blasts as unknown[] | null) ?? []), ...inWeapon];
+    }
+    const annihilation = selected.combat.find((e) => e.kind === 'annihilation');
+    if (annihilation?.kind === 'annihilation')
+      ventHits = annihilate(b, state, command, annihilation, { ...info, degrees: 0 }, rng, logs);
     // Плазма Астартес (ruling 201): the maximal mode counts shots in a row; at the limit the
     // weapon overheats — jams, throws heat in a 45° cone 3 m long (½ damage), cools a turn.
     if (streak && streak.kind === 'rmp-streak' && powerMode?.name === 'Максимальный') {
@@ -5478,6 +5516,65 @@ function flechetteHit(
       logs,
     ),
   };
+}
+/**
+ * «А-болт» (ruling 203): at the target everyone within `kill` m is destroyed, everyone further
+ * within `reach` m takes `damage` (into the torso); protecting fields are not counted yet.
+ */
+function annihilate(
+  b: Battle,
+  state: EngineState,
+  command: AttackCommand,
+  e: { kill: number; reach: number; damage: { count: number; sides: number; modifier: number } },
+  info: Parameters<typeof resolveHit>[4],
+  rng: DiceSource,
+  logs: unknown[],
+) {
+  const at = posOf(b, command.target);
+  const src = { kind: 'ammunition', id: 'Болт: А-болт' };
+  const out: unknown[] = [];
+  for (const id of actorIds(b)) {
+    if (state.wounds.actors[id]?.life.status === 'DEAD') continue;
+    const p = posOf(b, id);
+    const d = Math.hypot(p.x - at.x, p.y - at.y);
+    if (d <= e.kill + 1e-9) {
+      state.wounds = planDeath(
+        state.wounds,
+        ref(id),
+        0,
+        { source: src, reason: 'А-болт: уничтожен' },
+        'TORSO',
+      ).state;
+      out.push({ actor: id, destroyed: true });
+    } else if (d <= e.reach + 1e-9)
+      out.push({
+        actor: id,
+        destroyed: false,
+        ...resolveHit(
+          b,
+          state,
+          { ...command, id: `${command.id}:a-bolt:${id}`, target: id },
+          {
+            hitId: `${command.id}:a-bolt:${id}`,
+            attackId: command.id,
+            attacker: ref(command.actor),
+            target: ref(id),
+            location: 'Torso',
+            profile: { source: src, expression: e.damage },
+            penetration: { source: src, value: 0 },
+            transformations: [],
+            tags: ['a-bolt'],
+            context: context(state.wounds.combat, command.actor, id),
+            provenance: [{ source: src, reason: 'А-болт: 51–250 м' }],
+          },
+          { ...info, distance: d },
+          rng,
+          logs,
+        ),
+      });
+  }
+  logs.push({ type: 'a-bolt', at });
+  return out;
 }
 /**
  * «Аварийные клапаны» (ruling 197): the overheat is vented — one charge; the coolant goes out
