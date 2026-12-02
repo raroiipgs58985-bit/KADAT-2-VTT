@@ -3488,27 +3488,22 @@ function resolveBlasts(
   logs: unknown[],
   /** Thrown: the point aimed at (a cell or a character). */
   aimAt?: { x: number; y: number },
+  /**
+   * Shots that missed (ruling 206): each scatters by the scheme on its own — first at the target,
+   * then off by direction and distance. Default: one when nothing hit (a single shot).
+   */
+  misses = hitCount > 0 ? 0 : 1,
 ) {
   const from = posOf(b, command.actor),
     aim = aimAt ?? posOf(b, command.target);
   const points: { x: number; y: number; scatter?: { dir: number; distance: number } }[] = [];
-  if (hitCount > 0) for (let i = 0; i < hitCount; i++) points.push({ ...aim });
-  else if (!blast.local) {
-    const dir = rollDie(10, rng).value;
-    // П, ОС and thrown — metres; ТО, СТ — ×5 m (ruling 144).
-    const distance = rollDie(10, rng).value * (['ТО', 'СТ'].includes(info.weaponClass) ? 5 : 1);
-    const len = Math.hypot(aim.x - from.x, aim.y - from.y) || 1;
-    const fwd = { x: (aim.x - from.x) / len, y: (aim.y - from.y) / len };
-    const left = { x: fwd.y, y: -fwd.x };
-    const [f, l] = SCATTER[dir]!;
-    const v = { x: fwd.x * f + left.x * l, y: fwd.y * f + left.y * l };
-    const n = Math.hypot(v.x, v.y);
-    points.push({
-      x: Math.min(b.map.cols, Math.max(0, aim.x + (v.x / n) * distance)),
-      y: Math.min(b.map.rows, Math.max(0, aim.y + (v.y / n) * distance)),
-      scatter: { dir, distance },
-    });
-  }
+  for (let i = 0; i < hitCount; i++) points.push({ ...aim });
+  // «Локальный взрыв» does not scatter (its property): its misses land nowhere.
+  if (!blast.local)
+    for (let i = 0; i < misses; i++) {
+      const s = scatterPoint(b, from, aim, info.weaponClass, rng);
+      points.push({ ...s.at, scatter: { dir: s.dir, distance: s.distance } });
+    }
   const combat = state.wounds.combat;
   const template = combat.weapons[command.weapon]!.template.profile;
   const out: unknown[] = [];
@@ -4866,8 +4861,29 @@ function resolveAttack(
       blasts = [...((blasts as unknown[] | null) ?? []), ...inWeapon];
     }
     const annihilation = selected.combat.find((e) => e.kind === 'annihilation');
-    if (annihilation?.kind === 'annihilation')
-      ventHits = annihilate(b, state, command, annihilation, { ...info, degrees: 0 }, rng, logs);
+    if (annihilation?.kind === 'annihilation') {
+      // Ruling 206: a hit — at the target; a miss scatters by the scheme first.
+      const center =
+        result.hitsGenerated > 0
+          ? posOf(b, command.target)
+          : scatterPoint(
+              b,
+              posOf(b, command.actor),
+              posOf(b, command.target),
+              info.weaponClass,
+              rng,
+            ).at;
+      ventHits = annihilate(
+        b,
+        state,
+        command,
+        annihilation,
+        center,
+        { ...info, degrees: 0 },
+        rng,
+        logs,
+      );
+    }
     // Плазма Астартес (ruling 201): the maximal mode counts shots in a row; at the limit the
     // weapon overheats — jams, throws heat in a 45° cone 3 m long (½ damage), cools a turn.
     if (streak && streak.kind === 'rmp-streak' && powerMode?.name === 'Максимальный') {
@@ -4912,6 +4928,9 @@ function resolveAttack(
         blastX ? { radius: blastX, local: false } : { radius: localX!, local: true },
         rng,
         logs,
+        undefined,
+        // Ruling 206: every shot of a burst that missed scatters on its own.
+        Math.max(0, result.shotsFired - result.hitsGenerated),
       );
     else hits.push(...result.hits.map((h) => damageInputFromHit(h)));
     // A smoke grenade from a launcher (ruling 167): the cloud where it lands (hit — at the
@@ -5719,11 +5738,11 @@ function annihilate(
   state: EngineState,
   command: AttackCommand,
   e: { kill: number; reach: number; damage: { count: number; sides: number; modifier: number } },
+  at: { x: number; y: number },
   info: Parameters<typeof resolveHit>[4],
   rng: DiceSource,
   logs: unknown[],
 ) {
-  const at = posOf(b, command.target);
   const src = { kind: 'ammunition', id: 'Болт: А-болт' };
   const out: unknown[] = [];
   for (const id of actorIds(b)) {

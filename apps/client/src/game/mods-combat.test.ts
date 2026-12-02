@@ -14,6 +14,7 @@ import {
   plasmaStandard,
   rmpStreak,
   nextTurn,
+  braceWeapon,
 } from './engine';
 import { fixedDice } from './dice';
 
@@ -168,9 +169,31 @@ describe('workshop attachments in a fight (ruling 197)', () => {
     if (!weaponInHand(b, 's:0')) takeWeapon(b, { id: 'take', actor: 's', weapon: 's:0' });
     startCombat(b, fixedDice('10:9,10:5,10:2'));
     expect(weaponOf(b, 's:0')!.combat.some((e) => e.kind === 'annihilation')).toBe(true);
-    attack(b, blow, { roll: (s: number) => (s === 100 ? 45 : 3) });
+    attack(b, blow, { roll: (s: number) => (s === 100 ? 5 : 3) });
     expect(getEngine(b).wounds.actors['t']!.life.status).toBe('DEAD');
     expect(getEngine(b).wounds.actors['u']!.life.status).toBe('DEAD');
     expect(getEngine(b).wounds.actors['s']!.damageTaken).toBeGreaterThan(0);
+  });
+  it('scatter (ruling 206): every missed shot of a burst with «Взрыв» lands on its own', () => {
+    const hb = matchWeaponByName('Тяжелый болтер')!;
+    const b = createBattle([
+      {
+        character: { ...emptyCharacter('s', 'Стрелок'), weapons: [{ name: hb.name, ref: hb.id }] },
+        side: 'a',
+        at: { x: 2.5, y: 2.5 },
+        id: 's',
+      },
+      { character: emptyCharacter('t', 'Цель'), side: 'b', at: { x: 17.5, y: 17.5 }, id: 't' },
+    ]);
+    if (!weaponInHand(b, 's:0')) takeWeapon(b, { id: 'take', actor: 's', weapon: 's:0' });
+    startCombat(b, fixedDice('10:9,10:2'));
+    braceWeapon(b, { id: 'brace', actor: 's', weapon: 's:0' });
+    for (let i = 0; i < 2; i++) nextTurn(b, fixedDice(''));
+    attack(b, { ...blow, mode: 'short-burst' }, { roll: (s: number) => (s === 100 ? 90 : 3) });
+    // The target is still near the scattered points: the GM is asked about the dodge, and the
+    // pending rolls show a direction and a distance for every missed shot.
+    const entry = b.log.at(-1)!.detail as { rollPurposes: string[] };
+    const shots = hb.rof!.short!;
+    expect(entry.rollPurposes.filter((p) => p === 'атака').length).toBe(2 * shots);
   });
 });
