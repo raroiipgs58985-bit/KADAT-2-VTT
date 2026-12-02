@@ -654,6 +654,36 @@ export function CharacterEditor(props: { onClose: () => void; notify: Notify }) 
             })}
           </select>
         </label>
+        {arsenal.fields.find((x) => x.id === doc.forceField)?.name.trim() ===
+          'Рефрактерное поле' && (
+          <label>
+            Паттерн поля
+            <select
+              aria-label="Паттерн силового поля"
+              value={doc.forceFieldPattern ?? ''}
+              onChange={(e) =>
+                setDoc((d) =>
+                  e.target.value
+                    ? {
+                        ...d,
+                        forceFieldPattern: e.target.value as NonNullable<
+                          CharacterDocument['forceFieldPattern']
+                        >,
+                      }
+                    : withoutKey(d, 'forceFieldPattern'),
+                )
+              }
+            >
+              <option value="">— без паттерна —</option>
+              <option value="Механикус">Механикус (синергия +5 за генератор, до +20)</option>
+              <option value="Латы скитариев">
+                Латы скитариев (1к10+2, +5 за генератор, до +20)
+              </option>
+              <option value="Корвус">Астартес: рефрактор Корвус (+20 к скрытности)</option>
+              <option value="Ультима">Астартес: рефрактор Ультима (+1 за генератор)</option>
+            </select>
+          </label>
+        )}
         {doc.forceField && (
           <p className="muted small">
             {arsenal.fields.find((x) => x.id === doc.forceField)?.properties ?? ''}

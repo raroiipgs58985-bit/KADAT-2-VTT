@@ -71,6 +71,8 @@ export interface CharacterDocument {
   }[];
   /** Personal force field from the Arsenal («Силовые поля», ruling 204): its Arsenal ID. */
   readonly forceField?: string;
+  /** Pattern of a refractor field («Паттерны силовых полей», ruling 205). */
+  readonly forceFieldPattern?: 'Механикус' | 'Латы скитариев' | 'Корвус' | 'Ультима';
   /** Armour items from the Arsenal (v2); `armour` above holds the ОБ used in combat. */
   readonly armourItems: readonly { readonly name: string; readonly ref: string | null }[];
   /** «Особенности», implants and other combat-relevant text kept as written. */
@@ -172,6 +174,11 @@ export function characterProblems(c: CharacterDocument): string[] {
   }
   if (c.forceField !== undefined && !text(c.forceField, L.maxItemText))
     p.push('Силовое поле: ссылка на Арсенал');
+  if (
+    c.forceFieldPattern !== undefined &&
+    !['Механикус', 'Латы скитариев', 'Корвус', 'Ультима'].includes(c.forceFieldPattern)
+  )
+    p.push('Паттерн силового поля: Механикус, Латы скитариев, Корвус или Ультима');
   if (
     !Array.isArray(c.talents) ||
     c.talents.length > L.maxListItems ||

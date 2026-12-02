@@ -69,4 +69,29 @@ describe('personal force fields (ruling 204)', () => {
     attack(b, shot, { roll: (s: number) => (s === 100 ? 5 : 9) });
     expect(getEngine(b).wounds.actors['t']!.damageTaken).toBeGreaterThan(0);
   });
+  it('refractor patterns (ruling 205): Механикус +5 for a neighbour of the same pattern', () => {
+    const las = matchWeaponByName('Лазган')!;
+    const mech = (id: string) => ({
+      ...emptyCharacter(id, id),
+      forceField: fieldId('Рефрактерное поле'),
+      forceFieldPattern: 'Механикус' as const,
+    });
+    const b = createBattle([
+      {
+        character: {
+          ...emptyCharacter('s', 'Стрелок'),
+          weapons: [{ name: las.name, ref: las.id }],
+        },
+        side: 'a',
+        at: { x: 5.5, y: 10.5 },
+        id: 's',
+      },
+      { character: mech('t'), side: 'b', at: { x: 15.5, y: 10.5 }, id: 't' },
+      { character: mech('u'), side: 'b', at: { x: 17.5, y: 10.5 }, id: 'u' },
+    ]);
+    if (!weaponInHand(b, 's:0')) takeWeapon(b, { id: 'take', actor: 's', weapon: 's:0' });
+    startCombat(b, fixedDice('10:9,10:5,10:2'));
+    attack(b, shot, { roll: (s: number) => (s === 100 ? 5 : 3) });
+    expect(JSON.stringify(b.log.at(-1))).toContain('урон −19, из них синергия +5');
+  });
 });

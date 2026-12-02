@@ -5540,6 +5540,19 @@ function activeField(b: Battle, state: EngineState, actor: ActorId) {
   if (down !== undefined && state.wounds.combat.session.roundNumber <= down) return null;
   return f.name.trim();
 }
+/** Other working refractor fields of the same pattern within 5 m (ruling 205). */
+function sameFieldPatternNear(b: Battle, state: EngineState, actor: ActorId, pattern: string) {
+  if (!b.positions[actor]) return 0;
+  const p = posOf(b, actor);
+  return actorIds(b).filter((id) => {
+    if (id === actor || !b.positions[id]) return false;
+    if (state.wounds.actors[id]?.life.status === 'DEAD') return false;
+    if (activeField(b, state, id) !== 'Рефрактерное поле') return false;
+    if (b.roster[id]?.character.forceFieldPattern !== pattern) return false;
+    const q = posOf(b, id);
+    return Math.hypot(p.x - q.x, p.y - q.y) <= 5 + 1e-9;
+  }).length;
+}
 function fieldOff(state: EngineState, actor: ActorId, rng: DiceSource) {
   const rounds = rollDie(10, rng).value;
   state.fieldDown = {
@@ -5604,15 +5617,30 @@ function forceFieldHit(
     notes.push('Укрепляющее поле Скватов: ББ −3');
   }
   if (own === 'Рефрактерное поле') {
-    const dice = [1, 2, 3].map(() => rollDie(10, rng).value);
+    // Patterns (ruling 205): «Латы скитариев» — 1к10+2; Механикус / Латы — +5 for every
+    // generator of the same pattern within 5 m (max +20); Ультима — +1 for every one.
+    const pattern = b.roster[target]?.character.forceFieldPattern;
+    const dice = (pattern === 'Латы скитариев' ? [1] : [1, 2, 3]).map(() => rollDie(10, rng).value);
     const ones = dice.filter((d) => d === 1).length >= 2;
     const tens = dice.filter((d) => d === 10).length >= 2;
+    const nines = pattern === 'Механикус' && dice.filter((d) => d === 9).length >= 2;
+    const near = pattern ? sameFieldPatternNear(b, state, target, pattern) : 0;
+    const synergy =
+      pattern === 'Механикус' || pattern === 'Латы скитариев'
+        ? Math.min(20, 5 * near)
+        : pattern === 'Ультима'
+          ? near
+          : 0;
     if (ones) notes.push(`Рефрактерное поле: ${dice.join('+')} — дубль единиц, поле не сработало`);
     else {
-      const cut = dice.reduce((a, d) => a + d, 0) + 5;
+      const cut =
+        dice.reduce((a, d) => a + d, 0) + (pattern === 'Латы скитариев' ? 2 : 5) + synergy;
       total = Math.max(0, total - cut);
-      notes.push(`Рефрактерное поле: урон −${cut}`);
-      if (tens) notes.push(`Рефрактерное поле перегрелось на ${fieldOff(state, target, rng)} р.`);
+      notes.push(
+        `Рефрактерное поле${pattern ? ` (${pattern})` : ''}: урон −${cut}${synergy ? `, из них синергия +${synergy}` : ''}`,
+      );
+      if (tens || nines)
+        notes.push(`Рефрактерное поле перегрелось на ${fieldOff(state, target, rng)} р.`);
     }
   }
   if (own === 'Ионный щит (личное)') {
