@@ -46,6 +46,16 @@ type Notify = (text: string, tone: 'success' | 'warning' | 'error' | 'info') => 
 const newId = () => `char-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
 /** Character editor and library (author rulings 47–51). */
+/** Personal force fields of «Силовые поля» that act on infantry (ruling 204). */
+const PERSONAL_FIELDS = [
+  'Рефрактерное поле',
+  'Конверсионное поле',
+  'Силовое поле (персонаж)',
+  'Поле переноса',
+  'Ионный щит (личное)',
+  'Укрепляющее поле Скватов',
+];
+
 export function CharacterEditor(props: { onClose: () => void; notify: Notify }) {
   const [library, setLibrary] = useState<CharacterDocument[]>(() => loadLibrary());
   const [doc, setDoc] = useState<CharacterDocument>(() => library[0] ?? emptyCharacter(newId()));
@@ -620,6 +630,35 @@ export function CharacterEditor(props: { onClose: () => void; notify: Notify }) 
             </p>
           );
         })()}
+
+        <h3>Силовое поле (Арсенал)</h3>
+        <label>
+          Поле
+          <select
+            aria-label="Силовое поле"
+            value={doc.forceField ?? ''}
+            onChange={(e) =>
+              setDoc((d) =>
+                e.target.value ? { ...d, forceField: e.target.value } : withoutKey(d, 'forceField'),
+              )
+            }
+          >
+            <option value="">— нет —</option>
+            {PERSONAL_FIELDS.map((name) => {
+              const f = arsenal.fields.find((x) => x.name.trim() === name);
+              return f ? (
+                <option key={f.id} value={f.id}>
+                  {name}
+                </option>
+              ) : null;
+            })}
+          </select>
+        </label>
+        {doc.forceField && (
+          <p className="muted small">
+            {arsenal.fields.find((x) => x.id === doc.forceField)?.properties ?? ''}
+          </p>
+        )}
 
         <h3>Особенности и импланты</h3>
         <textarea rows={3} value={doc.traits} onChange={(e) => set({ traits: e.target.value })} />

@@ -274,6 +274,10 @@ export interface EngineState {
   armourIgnored?: string;
   /** Плазма Астартес (ruling 201): shots fired in the maximal mode in a row, by weapon. */
   rmpStreak?: Record<WeaponId, number>;
+  /** Force fields out of action (overheated, overloaded) till this round, by bearer (ruling 204). */
+  fieldDown?: Record<ActorId, number>;
+  /** Per attack and target: a field that cancels the whole attack («отменяет все попадания»). */
+  fieldAttack?: Record<string, { cancelled: boolean }>;
   /** Weapons worn by a «Бласт-модуль» shot (ruling 203). */
   blastWorn?: Record<WeaponId, true>;
   /** Charges of «Аварийные клапаны» spent this fight, by weapon (ruling 197). */
@@ -668,7 +672,10 @@ function zoneArmour(
   // «Резонатор» (ruling 197): the target's ОБ is ignored (implant armour is not tracked).
   if (state.armourIgnored && command.id.startsWith(state.armourIgnored))
     return { key, ob: 0, base, loss, zone, shield: 0 };
-  return { key, ob: Math.max(0, base - loss) + shield + guard, base, loss, zone, shield };
+  // «Укрепляющее поле Скватов» (ruling 204): ОБ of the armour worn +3.
+  const squat =
+    base > 0 && activeField(b, state, command.target) === 'Укрепляющее поле Скватов' ? 3 : 0;
+  return { key, ob: Math.max(0, base - loss) + shield + guard + squat, base, loss, zone, shield };
 }
 /** ОБ by zones from the shields in the character's hands (ruling 180), the best per zone. */
 export function shieldArmour(b: Battle, state: EngineState, actor: ActorId) {
@@ -1580,6 +1587,13 @@ function resolveHit(
     );
   }
   for (const t of talentBonus.penetration) notes.push(`${t.talent}: ББ +${t.value}`);
+  // Force fields (ruling 204): the field first, then the armour.
+  const field = forceFieldHit(b, state, command, hit, total, rng, logs);
+  if (field) {
+    total = field.total;
+    penetration = Math.max(0, penetration - field.penetrationMinus);
+    notes.push(...field.notes);
+  }
   // «Цепное»: the armour element loses ОБ equal to ББ at once (rulings 5, 16).
   if (hasTrait(traits, 'Цепное') && armour.zone) {
     state.armorLoss[armour.key] = (state.armorLoss[armour.key] ?? 0) + penetration;
@@ -5516,6 +5530,157 @@ function flechetteHit(
       logs,
     ),
   };
+}
+/** The personal force field of a character (ruling 204), when it works now. */
+function activeField(b: Battle, state: EngineState, actor: ActorId) {
+  const id = b.roster[actor]?.character.forceField;
+  const f = id ? arsenal.fields.find((x) => x.id === id) : undefined;
+  if (!f) return null;
+  const down = state.fieldDown?.[actor];
+  if (down !== undefined && state.wounds.combat.session.roundNumber <= down) return null;
+  return f.name.trim();
+}
+function fieldOff(state: EngineState, actor: ActorId, rng: DiceSource) {
+  const rounds = rollDie(10, rng).value;
+  state.fieldDown = {
+    ...state.fieldDown,
+    [actor]: state.wounds.combat.session.roundNumber + rounds,
+  };
+  return rounds;
+}
+/**
+ * Force fields against one hit (ruling 204), before the armour:
+ * «Рефрактерное» — damage −(3к10+5); two 1s — the hit ignores it; two 10s — overheat 1к10 rounds.
+ * «Силовое поле (персонаж)» — for all within 5 m of the bearer: −(3к10+40); two 1s — half;
+ * two 10s — overheat 1к10 rounds. «Ионный щит (личное)» — from the front: ОБ 20 that ББ does not
+ * cut; damage over 40 overloads it for 1к10 rounds. «Укрепляющее поле Скватов» — ББ −3 (its +3 ОБ
+ * is in the armour). «Конверсионное» (1–50) and «Поле переноса» (1–70) cancel the whole attack.
+ */
+function forceFieldHit(
+  b: Battle,
+  state: EngineState,
+  command: AttackCommand,
+  hit: DamageInput,
+  total: number,
+  rng: DiceSource,
+  logs: unknown[],
+) {
+  const target = hit.target.actorId;
+  const notes: string[] = [];
+  let penetrationMinus = 0;
+  const own = activeField(b, state, target);
+  // Whole-attack fields: one roll per attack and target.
+  const key = `${hit.attackId}:${target}`;
+  if (own === 'Конверсионное поле' || own === 'Поле переноса') {
+    let done = state.fieldAttack?.[key];
+    if (!done) {
+      const roll = rollDie(100, rng).value;
+      const cancelled = roll <= (own === 'Конверсионное поле' ? 50 : 70);
+      done = { cancelled };
+      state.fieldAttack = { ...state.fieldAttack, [key]: done };
+      logs.push({ type: 'force-field', field: own, actor: target, roll, cancelled });
+      if (own === 'Конверсионное поле' && roll <= 5) {
+        const rounds = ask(command, {
+          key: `conversion-overload:${target}`,
+          text: `${actorName(b, target)}: перегрузка конверсионного поля (1–5). На сколько раундов? (решает ведущий)`,
+          min: 0,
+          max: 10,
+        });
+        state.fieldDown = {
+          ...state.fieldDown,
+          [target]: state.wounds.combat.session.roundNumber + rounds,
+        };
+      }
+      if (cancelled && own === 'Поле переноса') displace(b, target, rng, logs);
+    }
+    if (done.cancelled) {
+      if (own === 'Конверсионное поле' && total >= 12)
+        notes.push('Конверсионное поле: вспышка в атакующего — «Ослепляющее (2)» (решает ведущий)');
+      return { total: 0, penetrationMinus, notes: [...notes, `${own}: попадание отменено`] };
+    }
+  }
+  if (own === 'Укрепляющее поле Скватов') {
+    penetrationMinus = 3;
+    notes.push('Укрепляющее поле Скватов: ББ −3');
+  }
+  if (own === 'Рефрактерное поле') {
+    const dice = [1, 2, 3].map(() => rollDie(10, rng).value);
+    const ones = dice.filter((d) => d === 1).length >= 2;
+    const tens = dice.filter((d) => d === 10).length >= 2;
+    if (ones) notes.push(`Рефрактерное поле: ${dice.join('+')} — дубль единиц, поле не сработало`);
+    else {
+      const cut = dice.reduce((a, d) => a + d, 0) + 5;
+      total = Math.max(0, total - cut);
+      notes.push(`Рефрактерное поле: урон −${cut}`);
+      if (tens) notes.push(`Рефрактерное поле перегрелось на ${fieldOff(state, target, rng)} р.`);
+    }
+  }
+  if (own === 'Ионный щит (личное)') {
+    const front =
+      ask(command, {
+        key: `ion-front:${target}`,
+        text: `${actorName(b, target)}: атака приходит спереди (ионный щит прикрывает переднюю полусферу)?`,
+        options: [
+          { label: 'Спереди', value: 1 },
+          { label: 'Сбоку или сзади', value: 0 },
+        ],
+      }) === 1;
+    if (front) {
+      const over = total > 40;
+      total = Math.max(0, total - 20);
+      notes.push('Ионный щит: −20 (ББ не действует)');
+      if (over) notes.push(`Ионный щит перегружен на ${fieldOff(state, target, rng)} р.`);
+    }
+  }
+  // «Силовое поле (персонаж)» of anyone within 5 m (the bearer too); the strongest one acts.
+  const tp = b.positions[target] ? posOf(b, target) : null;
+  const bearer = tp
+    ? actorIds(b).find((id) => {
+        if (activeField(b, state, id) !== 'Силовое поле (персонаж)' || !b.positions[id])
+          return false;
+        const p = posOf(b, id);
+        return Math.hypot(p.x - tp.x, p.y - tp.y) <= 5 + 1e-9;
+      })
+    : undefined;
+  if (bearer) {
+    const dice = [1, 2, 3].map(() => rollDie(10, rng).value);
+    const cutFull = dice.reduce((a, d) => a + d, 0) + 40;
+    const ones = dice.filter((d) => d === 1).length >= 2;
+    const tens = dice.filter((d) => d === 10).length >= 2;
+    const cut = ones ? Math.floor(cutFull / 2) : cutFull;
+    total = Math.max(0, total - cut);
+    notes.push(
+      `Силовое поле (${actorName(b, bearer)}): урон −${cut}${ones ? ' (дубль единиц — половина)' : ''}`,
+    );
+    if (tens) notes.push(`Силовое поле перегрелось на ${fieldOff(state, bearer, rng)} р.`);
+  }
+  if (!notes.length && !penetrationMinus) return null;
+  return { total, penetrationMinus, notes };
+}
+/**
+ * «Поле переноса» (ruling 204): the bearer jumps 3к10 m in a random direction onto free ground;
+ * a double on the distance dice — vanishes for 1к5 rounds with as many corruption points (the GM
+ * keeps them; the token stays). The −1 ОД and −10 to mental actions after the jump are noted.
+ */
+function displace(b: Battle, actor: ActorId, rng: DiceSource, logs: unknown[]) {
+  const dice = [1, 2, 3].map(() => rollDie(10, rng).value);
+  const distance = dice.reduce((a, d) => a + d, 0);
+  const double = new Set(dice).size < dice.length;
+  if (double) {
+    const rounds = rollDie(5, rng).value;
+    logs.push({ type: 'displace-vanish', actor, rounds, corruption: rounds });
+    return;
+  }
+  const angle = (rollDie(10, rng).value / 10) * 2 * Math.PI;
+  const p = posOf(b, actor);
+  const aim = {
+    x: Math.min(b.map.cols - 0.5, Math.max(0.5, p.x + Math.cos(angle) * distance)),
+    y: Math.min(b.map.rows - 0.5, Math.max(0.5, p.y + Math.sin(angle) * distance)),
+  };
+  const spot = freeSpot(b, fpOf(b, actor), aim);
+  if (spot) b.positions[actor] = spot;
+  const machine = machineTrait(b, actor) !== null;
+  logs.push({ type: 'displace', actor, distance, to: spot ?? p, dazed: !machine });
 }
 /**
  * «А-болт» (ruling 203): at the target everyone within `kill` m is destroyed, everyone further

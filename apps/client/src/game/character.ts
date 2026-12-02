@@ -69,6 +69,8 @@ export interface CharacterDocument {
     /** «Качество предметов» (ruling 196); absent — «Обычное». */
     readonly quality?: 'Низкое' | 'Обычное' | 'Хорошее' | 'Лучшее';
   }[];
+  /** Personal force field from the Arsenal («Силовые поля», ruling 204): its Arsenal ID. */
+  readonly forceField?: string;
   /** Armour items from the Arsenal (v2); `armour` above holds the ОБ used in combat. */
   readonly armourItems: readonly { readonly name: string; readonly ref: string | null }[];
   /** «Особенности», implants and other combat-relevant text kept as written. */
@@ -168,6 +170,8 @@ export function characterProblems(c: CharacterDocument): string[] {
     const names = c.skills.map((s) => s.name.trim().toLowerCase());
     if (new Set(names).size !== names.length) p.push('Навыки повторяются');
   }
+  if (c.forceField !== undefined && !text(c.forceField, L.maxItemText))
+    p.push('Силовое поле: ссылка на Арсенал');
   if (
     !Array.isArray(c.talents) ||
     c.talents.length > L.maxListItems ||
