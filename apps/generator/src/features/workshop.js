@@ -9,7 +9,7 @@
   const U = window.KadatUI;
   const esc = U.escape;
   const KEY = 'kadat.workshop.v1';
-  const state = { query: '', baseId: null, pattern: '', quality: 'Обычное', cartridge: '', underbarrel: '', mods: [], name: '', saved: [] };
+  const state = { query: '', baseId: null, pattern: '', quality: 'Обычное', cartridge: '', underbarrel: '', mods: [], mounts: {}, name: '', saved: [] };
   const refs = {};
 
   function load() {
@@ -174,10 +174,93 @@
   }
   const buildWith = (base, mods) =>
     W.build(base, mods, state.pattern || null, state.quality, state.cartridge || null);
-  function previewFor(base, built, name) {
-    const removing = state.mods.includes(name);
+
+  // Точки «Универсального крепления» (каталог, строка 8): по одному модулю на точку, не более
+  // четырёх; что куда ставится — W.mounts.pointsOf по каталогу. Дубликаты «Омни-прицела»
+  // (строка 37) не предлагаются, уже установленные — показываются со снятием вручную.
+  const M = W.mounts;
+  const mounted = () => M.points.map((p) => state.mounts[p]).filter(Boolean);
+  /** Every attachment of the draft for the calculation: plain ones, the mount, mounted modules. */
+  function fullMods() {
+    const out = [...state.mods];
+    const on = mounted();
+    if (on.length && !out.includes(M.universal)) out.push(M.universal);
+    for (const m of on) if (!out.includes(m)) out.push(m);
+    return out;
+  }
+  const omniOn = () => fullMods().includes(M.omni);
+  /** Where a module is installed: a point name or «дополнения». */
+  const placeOf = (name) => {
+    const p = M.points.find((x) => state.mounts[x] === name);
+    return p ? `точка «${M.names[p]}»` : 'дополнения';
+  };
+  const blockers = () => fullMods().filter((m) => M.coveredByOmni(m));
+  function mountsBlock(base, built, mods) {
+    if (!mods.some((a) => a.name === M.universal)) return '';
+    const on = mounted();
+    const dups = M.omniDuplicates(fullMods());
+    const row = (p) => {
+      const current = state.mounts[p] ?? '';
+      const options = mods.filter(
+        (a) =>
+          M.pointsOf(a).includes(p) &&
+          !state.mods.includes(a.name) &&
+          !M.points.some((x) => x !== p && state.mounts[x] === a.name) &&
+          !(omniOn() && current !== a.name && M.coveredByOmni(a.name)),
+      );
+      if (current && !options.some((a) => a.name === current))
+        options.unshift(mods.find((a) => a.name === current) ?? { name: current });
+      const others = blockers().filter((m) => m !== current);
+      const opt = (a) => {
+        const blocked = a.name === M.omni && current !== M.omni && others.length;
+        return `<option value="${esc(a.name)}"${a.name === current ? ' selected' : ''}${blocked ? ' disabled' : ''}>${esc(a.name)}${blocked ? ` — сначала снимите: ${esc(others.join(', '))}` : ''}</option>`;
+      };
+      const none = !options.length;
+      const side = p === 'left' || p === 'right';
+      return `<label class="ws-mount">${esc(M.names[p])}<select data-ws-mount="${p}"${none ? ' disabled' : ''}><option value="">— пусто —</option>${options.map(opt).join('')}</select>${
+        none ? `<small class="muted">Подходящих модулей сейчас нет.</small>` : ''
+      }${side ? '<small class="muted">Сбоку — только ЛЦУ (решение автора); других боковых модулей каталог не называет.</small>' : ''}${
+        !none && current && built ? previewFor(base, built, current) : ''
+      }</label>`;
+    };
+    return `<fieldset class="workshop-mounts"><legend>Универсальные крепления <small>${on.length} из ${M.max}</small></legend>
+      <div class="ws-mount-grid">${M.points.map(row).join('')}</div>
+      ${state.notice ? `<div class="message warning">${esc(state.notice)}</div>` : ''}
+      ${
+        dups.length
+          ? `<div class="message warning ws-omni-conflict"><strong>${esc(M.omni)} уже включает:</strong><ul>${dups
+              .map(
+                (d) =>
+                  `<li>${esc(d)} (${esc(placeOf(d))}) — снимите вручную <button type="button" class="quiet" data-ws-drop="${esc(d)}">Снять ${esc(d)}</button></li>`,
+              )
+              .join('')}</ul><small>Пока конфликт не снят, сборку нельзя сохранить.</small></div>`
+          : ''
+      }
+      <p class="small-note">Справка (Арсенал, «Универсальное крепление»): замена модуля на установленном креплении — ${M.swapOd} ОД. Бой VTT это пока не учитывает.</p></fieldset>`;
+  }
+  /** Applies a change of the draft and keeps «До / После» for it. */
+  function withChange(base, title, mutate) {
+    let before = null,
+      after = null;
     try {
-      const next = buildWith(base, removing ? state.mods.filter((m) => m !== name) : [...state.mods, name]);
+      before = buildWith(base, fullMods());
+    } catch {
+      /* текущая сборка не считается — сравнивать не с чем */
+    }
+    mutate();
+    try {
+      after = buildWith(base, fullMods());
+    } catch {
+      /* ошибку покажет итоговый профиль */
+    }
+    state.change = before && after ? { title, cmp: compare(before, after) } : null;
+  }
+
+  function previewFor(base, built, name) {
+    const full = fullMods();
+    const removing = full.includes(name);
+    try {
+      const next = buildWith(base, removing ? full.filter((m) => m !== name) : [...full, name]);
       return previewLine(compare(built, next), removing);
     } catch (e) {
       return previewLine({ error: e.message }, removing);
@@ -191,12 +274,21 @@
       error = null;
     if (base)
       try {
-        built = W.build(base, state.mods, state.pattern || null, state.quality, state.cartridge || null);
+        built = buildWith(base, fullMods());
       } catch (e) {
         error = e.message;
       }
     const patterns = base ? W.patternsFor(base) : [];
     const mods = base ? W.attachmentsFor(base) : [];
+    // Простой список: без самого крепления (его дают точки; в старой сборке остаётся), без
+    // модулей на точках и без дубликатов омни-прицела (установленный дубликат виден).
+    const plain = mods.filter(
+      (a) =>
+        (a.name !== M.universal || state.mods.includes(M.universal)) &&
+        !mounted().includes(a.name) &&
+        !(omniOn() && M.coveredByOmni(a.name) && !state.mods.includes(a.name)),
+    );
+    const omniBlocked = !omniOn() && blockers().length ? blockers() : [];
     refs.stage.innerHTML = `
       <header class="stage-heading"><div class="stage-index">I</div><div><p class="stage-kicker">ARMORIUM</p><h2>Базовое оружие</h2><p>Найдите оружие Арсенала; паттерны и дополнения предлагаются только подходящие.</p></div></header>
       <label>Поиск по Арсеналу<input id="ws-query" value="${esc(state.query)}" placeholder="Лазган, стаб-пистолет, цепной меч…" autocomplete="off"></label>
@@ -218,15 +310,16 @@
       })()}
       <label>Качество<select id="ws-quality">${W.qualities.map((q) => `<option${q === state.quality ? ' selected' : ''}>${esc(q)}</option>`).join('')}</select></label>
       <label>Паттерн<select id="ws-pattern"><option value="">— без паттерна —</option>${patterns.map((p) => `<option value="${esc(W.patternId(p))}"${W.patternId(p) === state.pattern ? ' selected' : ''}>${esc(p.name)}${p.rarity !== null ? ` (редкость +${p.rarity})` : ''}</option>`).join('')}</select></label>
+      ${mountsBlock(base, built, mods)}
       <fieldset class="workshop-mods"><legend>Дополнения</legend>${
-        mods
+        plain
           .map(
             (a) =>
-              `<label class="check-row"><input type="checkbox" data-ws-mod="${esc(a.name)}"${state.mods.includes(a.name) ? ' checked' : ''}><span><strong>${esc(a.name)}</strong> <small>${esc(a.group ?? '')}${a.rarity !== null ? ` · редкость ${a.rarity}` : ''}${a.mass && a.mass !== '-' ? ` · ${esc(a.mass)} кг` : ''}</small><br><small class="muted">${esc(a.effect)}</small>${built ? `<br>${previewFor(base, built, a.name)}` : ''}</span></label>`,
+              `<label class="check-row"><input type="checkbox" data-ws-mod="${esc(a.name)}"${state.mods.includes(a.name) ? ' checked' : ''}${a.name === M.omni && omniBlocked.length ? ' disabled' : ''}><span>${a.name === M.omni && omniBlocked.length ? `<small class="ws-preview is-worse">Сначала снимите: ${esc(omniBlocked.join(', '))} — уже входит в ${esc(M.omni)}</small><br>` : ''}<strong>${esc(a.name)}</strong> <small>${esc(a.group ?? '')}${a.rarity !== null ? ` · редкость ${a.rarity}` : ''}${a.mass && a.mass !== '-' ? ` · ${esc(a.mass)} кг` : ''}</small><br><small class="muted">${esc(a.effect)}</small>${built ? `<br>${previewFor(base, built, a.name)}` : ''}</span></label>`,
           )
           .join('') || '<p class="muted">Подходящих дополнений нет.</p>'
       }</fieldset>${
-        (state.mods.includes('Подствольный гранатомёт') || state.pattern === 'Лаз:Аккатран')
+        (fullMods().includes('Подствольный гранатомёт') || state.pattern === 'Лаз:Аккатран')
           ? `<label>Граната подствольного гранатомёта<select id="ws-underbarrel"><option value="">— не заряжен —</option>${W.underbarrelGrenades()
               .map((g) => `<option value="${esc(g.id)}"${g.id === state.underbarrel ? ' selected' : ''}>${esc(g.name)}</option>`)
               .join('')}</select></label>`
@@ -240,7 +333,7 @@
         ${built.sling ? '<p class="small-note">На цепи: выбитое оружие повисает (возврат за СД).</p>' : ''}
         ${built.notes.length ? `<h4>Заметки</h4><ul class="workshop-notes">${built.notes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
         ${built.open.length ? `<div class="message warning"><strong>Пока не в расчёте (ждёт решения автора):</strong><ul>${built.open.map((o) => `<li>${esc(o.item)}: ${esc(o.what)}</li>`).join('')}</ul></div>` : ''}
-        <button type="button" id="ws-save">Сохранить в оружейную</button>`
+        <button type="button" id="ws-save"${M.omniDuplicates(fullMods()).length ? ' disabled title="Снимите дубликаты омни-прицела"' : ''}>Сохранить в оружейную</button>`
       : error
         ? `<div class="message error">${esc(error)}</div>`
         : '<p class="muted">Выберите базовое оружие.</p>';
@@ -248,7 +341,7 @@
       state.saved
         .map(
           (s, i) =>
-            `<article class="workshop-saved"><div><strong>${esc(s.name)}</strong><br><small>${esc(W.weaponById(s.ref)?.name ?? s.ref)}${s.quality ? ` · ${esc(s.quality)}` : ''}${s.cartridge ? ` · ${esc(s.cartridge.split(':').slice(1).join(':'))}` : ''}${s.pattern ? ` · паттерн ${esc(s.pattern.split(':').slice(1).join(':'))}` : ''}${s.mods.length ? ` · ${esc(s.mods.join(', '))}` : ''}</small></div><div><button type="button" class="quiet" data-ws-edit="${i}">Изменить</button><button type="button" class="quiet" data-ws-remove="${i}">Убрать</button></div></article>`,
+            `<article class="workshop-saved"><div><strong>${esc(s.name)}</strong><br><small>${esc(W.weaponById(s.ref)?.name ?? s.ref)}${s.quality ? ` · ${esc(s.quality)}` : ''}${s.cartridge ? ` · ${esc(s.cartridge.split(':').slice(1).join(':'))}` : ''}${s.pattern ? ` · паттерн ${esc(s.pattern.split(':').slice(1).join(':'))}` : ''}${s.mods.length ? ` · ${esc(s.mods.join(', '))}` : ''}${s.mounts ? ` · ${esc(M.points.filter((p) => s.mounts[p]).map((p) => `${M.names[p]}: ${s.mounts[p]}`).join(', '))}` : ''}</small></div><div><button type="button" class="quiet" data-ws-edit="${i}">Изменить</button><button type="button" class="quiet" data-ws-remove="${i}">Убрать</button></div></article>`,
         )
         .join('') || '<p class="muted">Пусто.</p>'
     }${savedCompare()}`;
@@ -371,25 +464,43 @@
       else if (e.target.dataset.wsMod) {
         const name = e.target.dataset.wsMod;
         const base = W.weaponById(state.baseId);
-        let before = null;
-        try {
-          before = buildWith(base, state.mods);
-        } catch {
-          /* текущая сборка не считается — сравнивать не с чем */
+        state.notice = '';
+        if (e.target.checked && name === M.omni && blockers().length) {
+          state.notice = `${M.omni} не установлен: сначала снимите ${blockers().join(', ')}.`;
+          render();
+          return;
         }
-        state.mods = e.target.checked
-          ? [...state.mods, name]
-          : state.mods.filter((m) => m !== name);
-        let after = null;
-        try {
-          after = buildWith(base, state.mods);
-        } catch {
-          /* ошибку покажет итоговый профиль */
+        withChange(base, `${e.target.checked ? 'Установлено' : 'Снято'}: ${name}`, () => {
+          state.mods = e.target.checked
+            ? [...state.mods, name]
+            : state.mods.filter((m) => m !== name);
+        });
+        render();
+        return;
+      } else if (e.target.dataset.wsMount) {
+        const p = e.target.dataset.wsMount,
+          value = e.target.value,
+          old = state.mounts[p] ?? '';
+        const base = W.weaponById(state.baseId);
+        state.notice = '';
+        if (value === M.omni && blockers().some((m) => m !== old)) {
+          state.notice = `${M.omni} не установлен: сначала снимите ${blockers().filter((m) => m !== old).join(', ')}.`;
+          render();
+          return;
         }
-        state.change =
-          before && after
-            ? { title: `${e.target.checked ? 'Установлено' : 'Снято'}: ${name}`, cmp: compare(before, after) }
-            : null;
+        const title = old && value
+          ? `${M.names[p]}: ${old} → ${value} (замена модуля — ${M.swapOd} ОД)`
+          : value
+            ? `${M.names[p]}: установлено ${value}`
+            : `${M.names[p]}: снято ${old}`;
+        withChange(base, title, () => {
+          if (value) state.mounts = { ...state.mounts, [p]: value };
+          else {
+            const next = { ...state.mounts };
+            delete next[p];
+            state.mounts = next;
+          }
+        });
         render();
         return;
       } else return;
@@ -405,18 +516,32 @@
         state.cartridge = '';
         state.underbarrel = '';
         state.mods = [];
+        state.mounts = {};
+        state.notice = '';
         state.name = '';
         state.change = null;
+      } else if (b.dataset.wsDrop) {
+        const name = b.dataset.wsDrop;
+        state.notice = '';
+        withChange(W.weaponById(state.baseId), `Снято: ${name}`, () => {
+          state.mods = state.mods.filter((m) => m !== name);
+          state.mounts = Object.fromEntries(
+            Object.entries(state.mounts).filter(([, v]) => v !== name),
+          );
+        });
       } else if (b.id === 'ws-save') {
         const base = W.weaponById(state.baseId);
+        if (M.omniDuplicates(fullMods()).length) return;
+        const mounts = Object.fromEntries(M.points.filter((p) => state.mounts[p]).map((p) => [p, state.mounts[p]]));
         state.saved.push({
           name: state.name.trim() || base.name,
           ref: state.baseId,
-          mods: [...state.mods],
+          mods: fullMods(),
+          ...(Object.keys(mounts).length ? { mounts } : {}),
           ...(state.pattern ? { pattern: state.pattern } : {}),
           ...(state.quality !== 'Обычное' ? { quality: state.quality } : {}),
           ...(state.cartridge ? { cartridge: state.cartridge } : {}),
-          ...(state.underbarrel && (state.mods.includes('Подствольный гранатомёт') || state.pattern === 'Лаз:Аккатран')
+          ...(state.underbarrel && (fullMods().includes('Подствольный гранатомёт') || state.pattern === 'Лаз:Аккатран')
             ? { underbarrel: state.underbarrel }
             : {}),
         });
@@ -428,10 +553,19 @@
       } else if (b.dataset.wsEdit !== undefined) {
         const [s] = state.saved.splice(Number(b.dataset.wsEdit), 1);
         persist();
+        // Старые сборки без точек открываются как были; точки — только из сохранённых и
+        // только для модулей, которые есть в списке сборки (ничего не теряется).
+        const mounts = {};
+        if (s.mounts && typeof s.mounts === 'object')
+          for (const p of M.points)
+            if (typeof s.mounts[p] === 'string' && s.mods.includes(s.mounts[p])) mounts[p] = s.mounts[p];
+        const on = Object.values(mounts);
         Object.assign(state, {
           change: null,
+          notice: '',
           baseId: s.ref,
-          mods: s.mods,
+          mounts,
+          mods: s.mods.filter((m) => !on.includes(m) && !(on.length && m === M.universal)),
           pattern: s.pattern ?? '',
           quality: s.quality ?? 'Обычное',
           cartridge: s.cartridge ?? '',
@@ -459,6 +593,7 @@
       name: s.name,
       ref: s.ref,
       mods: [...s.mods],
+      ...(s.mounts ? { mounts: { ...s.mounts } } : {}),
       ...(s.pattern ? { pattern: s.pattern } : {}),
       ...(s.quality ? { quality: s.quality } : {}),
       ...(s.cartridge ? { cartridge: s.cartridge } : {}),

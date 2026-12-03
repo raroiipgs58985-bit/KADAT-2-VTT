@@ -4194,6 +4194,32 @@ summary {
 .workshop-profile {
   margin: 0.6rem 0;
 }
+/* Точки универсального крепления */
+.workshop-mounts {
+  border: 1px solid var(--line);
+  padding: 0.6rem;
+  margin: 1rem 0 0;
+}
+.ws-mount-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0.6rem;
+  align-items: start;
+}
+.ws-mount {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 0.3rem;
+}
+.ws-mount small {
+  display: block;
+  margin-top: 0.2rem;
+}
+.ws-omni-conflict ul {
+  margin: 0.3rem 0;
+  padding-left: 1.1rem;
+}
 /* Сравнение двух сохранённых сборок */
 .ws-compare {
   margin-top: 1rem;

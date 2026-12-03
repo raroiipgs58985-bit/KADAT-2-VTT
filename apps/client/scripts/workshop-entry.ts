@@ -13,6 +13,18 @@ import {
   qualityRarity,
   type Quality,
 } from '../../../packages/canonical-data/src/weapon-mods';
+import {
+  MAX_MOUNTS,
+  MODULE_SWAP_OD,
+  MOUNT_POINTS,
+  OMNI_INCLUDES,
+  OMNI_SIGHT,
+  UNIVERSAL_MOUNT,
+  coveredByOmni,
+  mountPointName,
+  mountPointsOf,
+  omniDuplicates,
+} from '../../../packages/canonical-data/src/weapon-mounts';
 import gearDataset from '../../../packages/canonical-data/dataset/arsenal-gear.json';
 import type { GearDataset } from '../../../packages/canonical-data/src/gear';
 import {
@@ -42,6 +54,19 @@ const usable = arsenal.weapons.filter((w) => !weaponProblem(w));
     ammunitionFor(arsenal, w).map((a) => ({ ...a, id: ammunitionId(a) })),
   qualities: QUALITIES,
   qualityRarity,
+  // Точки «Универсального крепления» и дубликаты «Омни-прицела» (каталог, строки 8 и 37).
+  mounts: {
+    points: MOUNT_POINTS,
+    names: mountPointName,
+    universal: UNIVERSAL_MOUNT,
+    max: MAX_MOUNTS,
+    swapOd: MODULE_SWAP_OD,
+    pointsOf: (a: Parameters<typeof mountPointsOf>[0]) => mountPointsOf(a),
+    omni: OMNI_SIGHT,
+    omniIncludes: OMNI_INCLUDES.map((x) => x.name),
+    coveredByOmni,
+    omniDuplicates: (mods: string[]) => omniDuplicates(mods),
+  },
   build: (
     w: Parameters<typeof buildWeapon>[1],
     mods: string[],
