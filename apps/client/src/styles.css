@@ -1658,3 +1658,23 @@ textarea {
 .emi-field.emi-stage-3 {
   fill: rgba(90, 160, 255, 0.28);
 }
+
+/* Модули оружия: подпись точки не рвётся; перестановка вне боя */
+.weapon-modules .mount-slot {
+  white-space: nowrap;
+}
+.mount-moves {
+  display: grid;
+  gap: 4px;
+  margin-top: 4px;
+}
+.mount-move {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.mount-move-button {
+  min-height: 32px;
+  padding: 2px 10px;
+}

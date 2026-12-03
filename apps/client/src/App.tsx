@@ -768,6 +768,7 @@ export function App() {
         <CharacterEditor
           onClose={() => setView('scene')}
           notify={(text, tone) => setToast({ text, tone, full: true })}
+          combatActive={info.started}
         />
       ) : (
         <main

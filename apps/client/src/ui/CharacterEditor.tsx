@@ -6,7 +6,8 @@ import {
 } from '../../../../packages/canonical-data/src/weapon-mounts';
 import { suitProblem } from '../game/power-armour';
 import { canonicalTalent } from '../game/talents';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
+import { mountMoveTargets, moveMountedModule } from '../game/mount-moves';
 import {
   ARMOUR_ZONES,
   armourZoneName,
@@ -64,7 +65,12 @@ const PERSONAL_FIELDS = [
   'Укрепляющее поле Скватов',
 ];
 
-export function CharacterEditor(props: { onClose: () => void; notify: Notify }) {
+export function CharacterEditor(props: {
+  onClose: () => void;
+  notify: Notify;
+  /** The scene's battle has started (`info.started`): modules are not moved meanwhile. */
+  combatActive?: boolean;
+}) {
   const [library, setLibrary] = useState<CharacterDocument[]>(() => loadLibrary());
   const [doc, setDoc] = useState<CharacterDocument>(() => library[0] ?? emptyCharacter(newId()));
   const problems = [...characterProblems(doc), ...((p) => (p ? [p] : []))(suitProblem(doc))];
@@ -591,6 +597,22 @@ export function CharacterEditor(props: { onClose: () => void; notify: Notify }) 
               ),
             })
           }
+          moveTargets={(i, from) => mountMoveTargets(doc.weapons[i]!, from)}
+          onMoveModule={(i, from, to) => {
+            const w = doc.weapons[i]!;
+            set({
+              weapons: doc.weapons.map((x, j) => (j === i ? moveMountedModule(x, from, to) : x)),
+            });
+            props.notify(
+              `${w.mounts?.[from]}: «${mountPointName[from]}» → «${mountPointName[to]}». Сохраните персонажа, чтобы перестановка осталась.`,
+              'info',
+            );
+          }}
+          movesLocked={
+            props.combatActive
+              ? 'Идёт бой — перестановка модулей недоступна (только вне боя).'
+              : null
+          }
         />
         <ArsenalSearch
           label="Найти оружие в Арсенале"
@@ -849,6 +871,11 @@ function ItemList(props: {
   /** Magazine-fed weapons: spare magazines (ruling 156); null — not tracked. */
   magazineFed?: (ref: string | null) => boolean;
   onSpares?: (index: number, spares: number | null) => void;
+  /** Workshop weapons: empty compatible points a placed module may move to (out of combat). */
+  moveTargets?: (index: number, from: MountPoint) => readonly MountPoint[];
+  onMoveModule?: (index: number, from: MountPoint, to: MountPoint) => void;
+  /** Why moving is unavailable right now (an active battle); null — available. */
+  movesLocked?: string | null;
 }) {
   if (!props.items.length) return <p className="muted small">Пока ничего не выбрано.</p>;
   return (
@@ -861,7 +888,15 @@ function ItemList(props: {
               <span className="small"> · качество «{it.quality}»</span>
             )}
             <span className="muted small">{props.describe(it.ref)}</span>
-            <WeaponModules mods={it.mods} mounts={it.mounts} />
+            <WeaponModules
+              mods={it.mods}
+              mounts={it.mounts}
+              targets={props.moveTargets ? (from) => props.moveTargets!(i, from) : undefined}
+              onMove={
+                props.onMoveModule ? (from, to) => props.onMoveModule!(i, from, to) : undefined
+              }
+              locked={props.movesLocked ?? null}
+            />
             {props.onSling && (
               <label className="check small">
                 <input
@@ -951,6 +986,10 @@ function ItemList(props: {
 function WeaponModules(props: {
   mods?: readonly string[] | undefined;
   mounts?: Readonly<Partial<Record<MountPoint, string>>> | undefined;
+  /** Empty compatible points for the module on `from` (the workshop data). */
+  targets?: ((from: MountPoint) => readonly MountPoint[]) | undefined;
+  onMove?: ((from: MountPoint, to: MountPoint) => void) | undefined;
+  locked?: string | null;
 }) {
   const mods = props.mods ?? [];
   const mounts = props.mounts;
@@ -964,13 +1003,75 @@ function WeaponModules(props: {
         <div data-testid="weapon-mounts">
           {UNIVERSAL_MOUNT}:{' '}
           {MOUNT_POINTS.map((p) => (
-            <span key={p} data-mount={p} className={mounts[p] ? undefined : 'muted'}>
+            <Fragment key={p}>
               {p !== MOUNT_POINTS[0] && ' · '}
-              {mountPointName[p]} — {mounts[p] ?? 'пусто'}
-            </span>
+              <span data-mount={p} className={mounts[p] ? 'mount-slot' : 'mount-slot muted'}>
+                {mountPointName[p]} — {mounts[p] ?? 'пусто'}
+              </span>
+            </Fragment>
           ))}
         </div>
       )}
+      {mounts && props.onMove && props.targets && (
+        <MountMoves
+          mounts={mounts}
+          targets={props.targets}
+          onMove={props.onMove}
+          locked={props.locked ?? null}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Out-of-combat move of a placed module to an empty compatible point. Only such points get a
+ * button; occupied and incompatible ones are not offered. Nothing is swapped, removed or added.
+ */
+function MountMoves(props: {
+  mounts: Readonly<Partial<Record<MountPoint, string>>>;
+  targets: (from: MountPoint) => readonly MountPoint[];
+  onMove: (from: MountPoint, to: MountPoint) => void;
+  locked: string | null;
+}) {
+  const placed = MOUNT_POINTS.filter((p) => props.mounts[p]);
+  if (props.locked)
+    return (
+      <div className="mount-moves muted" data-testid="mount-moves-locked">
+        {props.locked}
+      </div>
+    );
+  return (
+    <div className="mount-moves" data-testid="mount-moves">
+      {placed.map((from) => {
+        const name = props.mounts[from]!;
+        const to = props.targets(from);
+        return (
+          <div key={from} className="mount-move" data-move-from={from}>
+            <span className="mount-slot">Переставить {name}:</span>{' '}
+            {to.length ? (
+              to.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  className="btn-ghost mount-move-button"
+                  data-move-to={p}
+                  aria-label={`Переставить ${name} с точки «${mountPointName[from]}» на «${mountPointName[p]}»`}
+                  onClick={() => props.onMove(from, p)}
+                >
+                  → {mountPointName[p]}
+                </button>
+              ))
+            ) : (
+              <span className="muted">нет свободной подходящей точки</span>
+            )}
+          </div>
+        );
+      })}
+      <div className="muted">
+        Только на свободную подходящую точку. Обмена, снятия и установки здесь нет; справка: замена
+        модуля в бою — 2 ОД (Арсенал).
+      </div>
     </div>
   );
 }
