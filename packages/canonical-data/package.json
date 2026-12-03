@@ -9,13 +9,15 @@
       "import": "./dist/index.js"
     },
     "./dataset/arsenal.json": "./dataset/arsenal.json",
-    "./dataset/profiles-lists.json": "./dataset/profiles-lists.json"
+    "./dataset/profiles-lists.json": "./dataset/profiles-lists.json",
+    "./dataset/arsenal-gear.json": "./dataset/arsenal-gear.json"
   },
   "scripts": {
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
     "test": "vitest run",
     "build": "tsc -p tsconfig.json",
     "build:arsenal": "tsx scripts/build-arsenal.ts",
-    "build:profiles-lists": "tsx scripts/build-profiles-lists.ts"
+    "build:profiles-lists": "tsx scripts/build-profiles-lists.ts",
+    "build:gear": "tsx scripts/build-gear.ts"
   }
 }
