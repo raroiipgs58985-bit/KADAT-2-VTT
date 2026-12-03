@@ -82,6 +82,108 @@
                               resonator: 'Резонатор: после прицеливания — без ОБ цели',
                             }[e.kind] ?? e.kind);
 
+  // Сравнение до/после (только то, что считает общий расчёт W.build): числа — с разницей,
+  // текст — как написано, без выдуманных чисел; неизменившееся не показывается.
+  const FIELDS = [
+    ['Дальность, м', (w) => w.range.meters, (w) => w.range.text, 1],
+    ['Р/о одиночный', (w) => w.rof?.single ?? null, null, 1],
+    ['Р/о короткая', (w) => w.rof?.short ?? null, null, 1],
+    ['Р/о длинная', (w) => w.rof?.long ?? null, null, 1],
+    ['Урон', null, (w) => w.damageText, 0],
+    ['ББ', (w) => w.penetration, null, 1],
+    ['Магазин', (w) => w.magazine, null, 1],
+    ['Перезарядка, ОД', (w) => w.reload?.od ?? null, (w) => w.reload?.text ?? '', -1],
+    ['Масса, кг', (w) => w.mass.kg, (w) => w.mass.text, -1],
+  ];
+  const num = (v) => String(Math.round(v * 100) / 100).replace('.', ',').replace('-', '−');
+  const listDiff = (a, b) => {
+    const left = [...b];
+    const removed = [];
+    for (const x of a) {
+      const i = left.indexOf(x);
+      if (i >= 0) left.splice(i, 1);
+      else removed.push(x);
+    }
+    return { added: left, removed };
+  };
+  /** Differences between two W.build results: rows with a change only. */
+  function compare(before, after) {
+    const rows = [];
+    for (const [label, n, t, better] of FIELDS) {
+      const a = n ? n(before.weapon) : null,
+        b = n ? n(after.weapon) : null;
+      if (typeof a === 'number' && typeof b === 'number') {
+        if (a !== b)
+          rows.push({ label, before: num(a), after: num(b), diff: b - a, dir: Math.sign(b - a) * better });
+        continue;
+      }
+      const ta = a !== null && a !== undefined ? num(a) : t ? t(before.weapon) || '—' : '—';
+      const tb = b !== null && b !== undefined ? num(b) : t ? t(after.weapon) || '—' : '—';
+      if (ta !== tb) rows.push({ label, before: ta, after: tb, diff: null, dir: 0 });
+    }
+    const props = listDiff(
+      before.weapon.properties.map((p) => p.raw),
+      after.weapon.properties.map((p) => p.raw),
+    );
+    const combat = listDiff(before.combat.map(effectText), after.combat.map(effectText));
+    const open = listDiff(
+      before.open.map((o) => `${o.item}: ${o.what}`),
+      after.open.map((o) => `${o.item}: ${o.what}`),
+    );
+    return {
+      rows,
+      added: [...props.added, ...combat.added],
+      removed: [...props.removed, ...combat.removed],
+      open: open.added,
+      empty:
+        !rows.length && !props.added.length && !props.removed.length && !combat.added.length && !combat.removed.length,
+    };
+  }
+  const signed = (d) => (d > 0 ? `+${num(d)}` : num(d));
+  const dirClass = (r) => (r.dir > 0 ? ' is-better' : r.dir < 0 ? ' is-worse' : '');
+  /** One line under a module: what installing / removing it changes. */
+  function previewLine(cmp, removing) {
+    const verb = removing ? 'Снятие' : 'Изменит';
+    if (cmp.error) return `<small class="ws-preview is-worse">Несовместимо: ${esc(cmp.error)}</small>`;
+    const parts = [
+      ...cmp.rows.map(
+        (r) =>
+          `<span class="ws-delta${dirClass(r)}">${esc(r.label)} ${esc(r.before)} → ${esc(r.after)}${r.diff !== null ? ` (${signed(r.diff)})` : ''}</span>`,
+      ),
+      ...cmp.added.map((x) => `<span class="ws-delta">+ ${esc(x)}</span>`),
+      ...cmp.removed.map((x) => `<span class="ws-delta">− ${esc(x)}</span>`),
+    ];
+    const open = cmp.open.length ? ` <span class="muted">Не в расчёте: ${esc(cmp.open.join('; '))}</span>` : '';
+    return `<small class="ws-preview">${verb}: ${parts.length ? parts.join(' · ') : '<span class="muted">игровые характеристики не меняются</span>'}${open}</small>`;
+  }
+  /** «До / После / Разница» for the last installed or removed module. */
+  function changeTable(change) {
+    const cmp = change.cmp;
+    if (cmp.empty)
+      return `<div class="ws-change"><h4>${esc(change.title)}</h4><p class="muted">Игровые характеристики не изменились.${cmp.open.length ? ` Не в расчёте: ${esc(cmp.open.join('; '))}` : ''}</p></div>`;
+    return `<div class="ws-change"><h4>${esc(change.title)}</h4>${
+      cmp.rows.length
+        ? `<table class="ws-change-table"><thead><tr><th>Характеристика</th><th>До</th><th>После</th><th>Разница</th></tr></thead><tbody>${cmp.rows
+            .map(
+              (r) =>
+                `<tr class="${dirClass(r).trim()}"><th>${esc(r.label)}</th><td>${esc(r.before)}</td><td>${esc(r.after)}</td><td>${r.diff !== null ? signed(r.diff) : '—'}</td></tr>`,
+            )
+            .join('')}</tbody></table>`
+        : ''
+    }${cmp.added.length ? `<p class="small-note">Добавлено: ${esc(cmp.added.join(', '))}</p>` : ''}${cmp.removed.length ? `<p class="small-note">Убрано: ${esc(cmp.removed.join(', '))}</p>` : ''}${cmp.open.length ? `<p class="small-note">Не в расчёте: ${esc(cmp.open.join('; '))}</p>` : ''}</div>`;
+  }
+  const buildWith = (base, mods) =>
+    W.build(base, mods, state.pattern || null, state.quality, state.cartridge || null);
+  function previewFor(base, built, name) {
+    const removing = state.mods.includes(name);
+    try {
+      const next = buildWith(base, removing ? state.mods.filter((m) => m !== name) : [...state.mods, name]);
+      return previewLine(compare(built, next), removing);
+    } catch (e) {
+      return previewLine({ error: e.message }, removing);
+    }
+  }
+
   function render() {
     const base = state.baseId ? W.weaponById(state.baseId) : null;
     const found = state.query.trim() ? W.search(state.query, 30) : [];
@@ -120,7 +222,7 @@
         mods
           .map(
             (a) =>
-              `<label class="check-row"><input type="checkbox" data-ws-mod="${esc(a.name)}"${state.mods.includes(a.name) ? ' checked' : ''}><span><strong>${esc(a.name)}</strong> <small>${esc(a.group ?? '')}${a.rarity !== null ? ` · редкость ${a.rarity}` : ''}${a.mass && a.mass !== '-' ? ` · ${esc(a.mass)} кг` : ''}</small><br><small class="muted">${esc(a.effect)}</small></span></label>`,
+              `<label class="check-row"><input type="checkbox" data-ws-mod="${esc(a.name)}"${state.mods.includes(a.name) ? ' checked' : ''}><span><strong>${esc(a.name)}</strong> <small>${esc(a.group ?? '')}${a.rarity !== null ? ` · редкость ${a.rarity}` : ''}${a.mass && a.mass !== '-' ? ` · ${esc(a.mass)} кг` : ''}</small><br><small class="muted">${esc(a.effect)}</small>${built ? `<br>${previewFor(base, built, a.name)}` : ''}</span></label>`,
           )
           .join('') || '<p class="muted">Подходящих дополнений нет.</p>'
       }</fieldset>${
@@ -133,7 +235,7 @@
           : ''
       }`;
     refs.summary.innerHTML = built
-      ? `<span class="card-eyebrow">ИТОГОВЫЙ ПРОФИЛЬ</span><h3>${esc(state.name || base.name)}</h3>${profile(built.weapon)}
+      ? `<span class="card-eyebrow">ИТОГОВЫЙ ПРОФИЛЬ</span><h3>${esc(state.name || base.name)}</h3>${state.change ? changeTable(state.change) : ''}${profile(built.weapon)}
         ${built.combat.length ? `<h4>В бою</h4><div class="tags">${U.tags(built.combat.map(effectText))}</div>` : ''}
         ${built.sling ? '<p class="small-note">На цепи: выбитое оружие повисает (возврат за СД).</p>' : ''}
         ${built.notes.length ? `<h4>Заметки</h4><ul class="workshop-notes">${built.notes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
@@ -179,15 +281,35 @@
       }
     });
     section.addEventListener('change', (e) => {
+      if (['ws-pattern', 'ws-quality', 'ws-cartridge'].includes(e.target.id)) state.change = null;
       if (e.target.id === 'ws-pattern') state.pattern = e.target.value;
       else if (e.target.id === 'ws-quality') state.quality = e.target.value;
       else if (e.target.id === 'ws-cartridge') state.cartridge = e.target.value;
       else if (e.target.id === 'ws-underbarrel') state.underbarrel = e.target.value;
       else if (e.target.dataset.wsMod) {
         const name = e.target.dataset.wsMod;
+        const base = W.weaponById(state.baseId);
+        let before = null;
+        try {
+          before = buildWith(base, state.mods);
+        } catch {
+          /* текущая сборка не считается — сравнивать не с чем */
+        }
         state.mods = e.target.checked
           ? [...state.mods, name]
           : state.mods.filter((m) => m !== name);
+        let after = null;
+        try {
+          after = buildWith(base, state.mods);
+        } catch {
+          /* ошибку покажет итоговый профиль */
+        }
+        state.change =
+          before && after
+            ? { title: `${e.target.checked ? 'Установлено' : 'Снято'}: ${name}`, cmp: compare(before, after) }
+            : null;
+        render();
+        return;
       } else return;
       render();
     });
@@ -202,6 +324,7 @@
         state.underbarrel = '';
         state.mods = [];
         state.name = '';
+        state.change = null;
       } else if (b.id === 'ws-save') {
         const base = W.weaponById(state.baseId);
         state.saved.push({
@@ -224,6 +347,7 @@
         const [s] = state.saved.splice(Number(b.dataset.wsEdit), 1);
         persist();
         Object.assign(state, {
+          change: null,
           baseId: s.ref,
           mods: s.mods,
           pattern: s.pattern ?? '',

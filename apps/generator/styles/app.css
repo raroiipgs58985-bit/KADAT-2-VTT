@@ -4194,6 +4194,47 @@ summary {
 .workshop-profile {
   margin: 0.6rem 0;
 }
+/* Сравнение до/после в мастерской: только изменившиеся значения */
+.ws-preview {
+  display: inline-block;
+  margin-top: 0.2rem;
+}
+/* одно изменение не рвётся посередине на узком экране */
+.ws-delta {
+  display: inline-block;
+  max-width: 100%;
+}
+.ws-delta.is-better,
+.ws-change-table tr.is-better td {
+  color: var(--accent);
+}
+.ws-delta.is-worse,
+.ws-preview.is-worse,
+.ws-change-table tr.is-worse td {
+  color: var(--danger);
+}
+.ws-change {
+  margin: 0.6rem 0;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--line);
+}
+.ws-change h4 {
+  margin: 0 0 0.4rem;
+}
+.ws-change-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.ws-change-table th,
+.ws-change-table td {
+  padding: 0.15rem 0.3rem;
+  text-align: left;
+}
+.ws-change-table td {
+  text-align: right;
+  color: var(--text);
+}
 .workshop-notes {
   margin: 0.3rem 0 0.8rem;
   padding-left: 1.1rem;
