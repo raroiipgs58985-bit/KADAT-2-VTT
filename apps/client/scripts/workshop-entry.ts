@@ -43,6 +43,8 @@ const usable = arsenal.weapons.filter((w) => !weaponProblem(w));
 (window as unknown as { KadatWorkshop: unknown }).KadatWorkshop = {
   source: arsenal.source,
   search: (query: string, limit = 40) => searchArsenal(usable, query, limit),
+  /** Every weapon the workshop can build, in the Arsenal order (for the browsable catalog). */
+  list: () => usable,
   weaponById,
   attachmentsFor: (w: Parameters<typeof attachmentsFor>[1]) => attachmentsFor(arsenal, w),
   patternsFor: (w: Parameters<typeof patternsFor>[1]) => patternsFor(arsenal, w),

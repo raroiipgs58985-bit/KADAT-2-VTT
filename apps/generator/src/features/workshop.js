@@ -9,7 +9,7 @@
   const U = window.KadatUI;
   const esc = U.escape;
   const KEY = 'kadat.workshop.v1';
-  const state = { query: '', baseId: null, pattern: '', quality: 'Обычное', cartridge: '', underbarrel: '', mods: [], mounts: {}, name: '', saved: [] };
+  const state = { query: '', cat: 'all', sub: '', baseId: null, pattern: '', quality: 'Обычное', cartridge: '', underbarrel: '', mods: [], mounts: {}, name: '', saved: [] };
   const refs = {};
 
   function load() {
@@ -267,9 +267,87 @@
     }
   }
 
+  // Каталог «Базового оружия»: группы только из данных Арсенала. Верхний фильтр — колонка
+  // класса (ББ — ХтХ; П/ОС/ТО/СТ — стрелковое; «Метательное» — своей кнопкой, чтобы гранаты не
+  // потерялись), подкатегория — лист Арсенала, а у листа «ХТХ и примитив» — его разделы.
+  // Короткие подписи разделов — сокращение их же первых слов; классификация не меняется.
+  const CATS = [
+    { id: 'all', name: 'Все', test: () => true },
+    { id: 'melee', name: 'ХтХ', test: (w) => w.weaponClass === 'ББ' },
+    { id: 'ranged', name: 'Стрелковое', test: (w) => ['П', 'ОС', 'ТО', 'СТ'].includes(w.weaponClass) },
+    { id: 'thrown', name: 'Метательное', test: (w) => w.weaponClass === 'Метательное' },
+  ];
+  const SECTION_LABEL = [
+    ['Встречаемые чаще всего в диких', 'Примитивное (дикие и феодальные миры)'],
+    ['Шоковое', 'Шоковое'],
+    ['Оружие Механикус', 'Механикус'],
+    ['Механическое', 'Механическое'],
+    ['Вибро', 'Вибро'],
+    ['Цепное', 'Цепное'],
+    ['Силовое', 'Силовое'],
+    ['Психосиловое', 'Психосиловое'],
+    ['Щиты', 'Щиты'],
+    ['Примитивное стрелковое', 'Примитивное стрелковое (луки, арбалеты)'],
+    ['Уникальное оружие ближнего боя', 'Уникальное ХтХ'],
+  ];
+  const subOf = (w) => {
+    if (w.sheet !== 'ХТХ и примитив' || !w.group) return { key: w.sheet, name: w.sheet };
+    const hit = SECTION_LABEL.find(([prefix]) => w.group.startsWith(prefix));
+    const name = hit ? hit[1] : w.group.length > 40 ? `${w.group.slice(0, 40)}…` : w.group;
+    return { key: `${w.sheet}|${w.group}`, name };
+  };
+  function catalog() {
+    const cat = CATS.find((c) => c.id === state.cat) ?? CATS[0];
+    const inCat = W.list().filter(cat.test);
+    const subs = [];
+    for (const w of inCat) {
+      const s = subOf(w);
+      const known = subs.find((x) => x.key === s.key);
+      if (known) known.count += 1;
+      else subs.push({ ...s, count: 1 });
+    }
+    const sub = subs.some((x) => x.key === state.sub) ? state.sub : '';
+    let items = sub ? inCat.filter((w) => subOf(w).key === sub) : inCat;
+    if (state.query.trim()) {
+      const ids = new Set(W.search(state.query, 1000).map((w) => w.id));
+      items = items.filter((w) => ids.has(w.id));
+    }
+    return { cat, subs, sub, items, total: inCat.length };
+  }
+  function catalogBlock() {
+    const { cat, subs, sub, items } = catalog();
+    const where = `«${cat.name}${sub ? ` → ${subs.find((x) => x.key === sub).name}` : ''}»`;
+    const filtered = cat.id !== 'all' || sub || state.query.trim();
+    return `<div class="ws-catalog">
+      <div class="ws-cats" role="group" aria-label="Тип оружия">${CATS.map(
+        (c) =>
+          `<button type="button" class="quiet${c.id === cat.id ? ' is-active' : ''}" data-ws-cat="${c.id}" aria-pressed="${c.id === cat.id}">${esc(c.name)}</button>`,
+      ).join('')}</div>
+      <div class="ws-catalog-filters">
+        <label>Раздел<select id="ws-sub"><option value="">Все (${subs.reduce((n, x) => n + x.count, 0)})</option>${subs
+          .map((x) => `<option value="${esc(x.key)}"${x.key === sub ? ' selected' : ''}>${esc(x.name)} (${x.count})</option>`)
+          .join('')}</select></label>
+        <label>Поиск по названию<input id="ws-query" value="${esc(state.query)}" placeholder="Лазган, стаб-пистолет, цепной меч…" autocomplete="off"></label>
+      </div>
+      ${
+        items.length
+          ? `<p class="small-note ws-catalog-count">${where}: ${items.length}</p>
+      <div class="ws-catalog-list" tabindex="-1"><div class="ws-catalog-head" aria-hidden="true"><span>Название</span><span>Урон</span><span>ББ</span></div>${items
+        .map(
+          (w) =>
+            `<button type="button" class="ws-catalog-row${w.id === state.baseId ? ' is-active' : ''}" data-ws-base="${esc(w.id)}"${w.id === state.baseId ? ' aria-current="true"' : ''}><span class="ws-catalog-name">${esc(w.name)} <small>${esc(w.sheet)} · ${esc(w.weaponClass)}</small></span><span>${esc(w.damageText ?? '—')}</span><span>${w.penetration == null ? '—' : esc(String(w.penetration))}</span></button>`,
+        )
+        .join('')}</div>`
+          : `<div class="message warning ws-catalog-empty">В ${esc(where)} ничего не найдено${state.query.trim() ? ` по запросу «${esc(state.query.trim())}»` : ''}.${
+              filtered ? ' <button type="button" class="quiet" data-ws-reset-filter>Сбросить фильтры</button>' : ''
+            }</div>`
+      }
+    </div>`;
+  }
+
   function render() {
     const base = state.baseId ? W.weaponById(state.baseId) : null;
-    const found = state.query.trim() ? W.search(state.query, 30) : [];
+    const listScroll = refs.stage.querySelector('.ws-catalog-list')?.scrollTop ?? 0;
     let built = null,
       error = null;
     if (base)
@@ -290,9 +368,8 @@
     );
     const omniBlocked = !omniOn() && blockers().length ? blockers() : [];
     refs.stage.innerHTML = `
-      <header class="stage-heading"><div class="stage-index">I</div><div><p class="stage-kicker">ARMORIUM</p><h2>Базовое оружие</h2><p>Найдите оружие Арсенала; паттерны и дополнения предлагаются только подходящие.</p></div></header>
-      <label>Поиск по Арсеналу<input id="ws-query" value="${esc(state.query)}" placeholder="Лазган, стаб-пистолет, цепной меч…" autocomplete="off"></label>
-      ${found.length ? `<div class="workshop-found">${found.map((w) => `<button type="button" class="secondary${w.id === state.baseId ? ' is-active' : ''}" data-ws-base="${esc(w.id)}">${esc(w.name)} <small>${esc(w.sheet)} · ${esc(w.weaponClass)}</small></button>`).join('')}</div>` : ''}
+      <header class="stage-heading"><div class="stage-index">I</div><div><p class="stage-kicker">ARMORIUM</p><h2>Базовое оружие</h2><p>Выберите оружие Арсенала; паттерны и дополнения предлагаются только подходящие. Полный профиль — справа.</p></div></header>
+      ${catalogBlock()}
       ${
         base
           ? `<header class="stage-heading"><div class="stage-index">II</div><div><p class="stage-kicker">MODIFICATIO</p><h2>${esc(base.name)}</h2><p>Установку модулей (тест ТехЮз со штрафом редкости) решает ведущий.</p></div></header>
@@ -327,6 +404,13 @@
       }`
           : ''
       }`;
+    // Список каталога не прыгает наверх после выбора; фокус остаётся на выбранной строке.
+    const list = refs.stage.querySelector('.ws-catalog-list');
+    if (list) list.scrollTop = listScroll;
+    if (state.focus) {
+      refs.stage.querySelector(state.focus)?.focus({ preventScroll: true });
+      state.focus = '';
+    }
     refs.summary.innerHTML = built
       ? `<span class="card-eyebrow">ИТОГОВЫЙ ПРОФИЛЬ</span><h3>${esc(state.name || base.name)}</h3>${state.change ? changeTable(state.change) : ''}${profile(built.weapon)}
         ${built.combat.length ? `<h4>В бою</h4><div class="tags">${U.tags(built.combat.map(effectText))}</div>` : ''}
@@ -456,6 +540,12 @@
         render();
         return;
       }
+      if (e.target.id === 'ws-sub') {
+        state.sub = e.target.value;
+        state.focus = '#ws-sub';
+        render();
+        return;
+      }
       if (['ws-pattern', 'ws-quality', 'ws-cartridge'].includes(e.target.id)) state.change = null;
       if (e.target.id === 'ws-pattern') state.pattern = e.target.value;
       else if (e.target.id === 'ws-quality') state.quality = e.target.value;
@@ -509,7 +599,20 @@
     section.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
+      if (b.dataset.wsCat) {
+        state.cat = b.dataset.wsCat;
+        state.sub = '';
+        state.focus = `[data-ws-cat="${b.dataset.wsCat}"]`;
+        render();
+        return;
+      }
+      if ('wsResetFilter' in b.dataset) {
+        Object.assign(state, { cat: 'all', sub: '', query: '', focus: '#ws-query' });
+        render();
+        return;
+      }
       if (b.dataset.wsBase) {
+        state.focus = '.ws-catalog-row.is-active';
         state.baseId = b.dataset.wsBase;
         state.pattern = '';
         state.quality = 'Обычное';
