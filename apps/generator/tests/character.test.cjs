@@ -4,7 +4,7 @@ const { loadDomain, plain } = require("./helpers.cjs");
 const { data, adv, engine, api } = loadDomain();
 const source = JSON.stringify(data),
   fixtures = fs
-    .readFileSync("tests/fixtures/characters-v1.jsonl", "utf8")
+    .readFileSync("tests/fixtures/characters-v2.jsonl", "utf8")
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line));

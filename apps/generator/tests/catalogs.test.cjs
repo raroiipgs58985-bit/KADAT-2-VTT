@@ -3,9 +3,10 @@ const assert = require("node:assert/strict"),
   crypto = require("node:crypto"),
   { loadDomain } = require("./helpers.cjs");
 const { data: character, adv: advancement, regiments: data } = loadDomain();
-assert.equal(character.races.length, 8);
-assert.equal(character.homeworlds.length, 13);
-assert.equal(character.specialties.length, 38);
+// Canon update 2026-12-03 («Кадат (Персонаж)»): + Мутант, Тау; + Боевой флот; + 17 specialties.
+assert.equal(character.races.length, 10);
+assert.equal(character.homeworlds.length, 14);
+assert.equal(character.specialties.length, 55);
 assert.equal(advancement.skills.length, 30);
 assert.equal(advancement.talents.length, 242);
 const expected = {
@@ -96,7 +97,8 @@ console.log(
 );
 
 const hashes = {
-  character: "16fde6972b806f74ff3215c73c6eab4df032c7096c8198e468bd79f8bc870854",
+  // Character catalog after the canon update of 2026-12-03 (c04816b: ddccec36…6dde).
+  character: "f1ff70015fa8c2c923c9c3501b664ba5aec696baa8964cbfd9e8b01c332f007a",
   advancement:
     "c7c07f49b224dff6dcfb8dab4fde6add9e5b25040451ed83fdfa3656fcb92088",
   data: "9f21e50c30bc6a2a6a38a1fe3bd9ee35a197d8f82c4804dff0aab3ba75a039d9",
@@ -105,6 +107,8 @@ for (const [name, value] of Object.entries({ character, advancement, data }))
   assert.equal(
     crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex"),
     hashes[name],
-    `${name}: catalog changed from c04816b`,
+    `${name}: catalog changed from the agreed version`,
   );
-console.log("Normalized catalogs exactly match original c04816b snapshots.");
+console.log(
+  "Normalized catalogs match the agreed versions (character: canon 2026-12-03; others: c04816b).",
+);
