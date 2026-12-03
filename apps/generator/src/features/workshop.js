@@ -251,7 +251,84 @@
             `<article class="workshop-saved"><div><strong>${esc(s.name)}</strong><br><small>${esc(W.weaponById(s.ref)?.name ?? s.ref)}${s.quality ? ` · ${esc(s.quality)}` : ''}${s.cartridge ? ` · ${esc(s.cartridge.split(':').slice(1).join(':'))}` : ''}${s.pattern ? ` · паттерн ${esc(s.pattern.split(':').slice(1).join(':'))}` : ''}${s.mods.length ? ` · ${esc(s.mods.join(', '))}` : ''}</small></div><div><button type="button" class="quiet" data-ws-edit="${i}">Изменить</button><button type="button" class="quiet" data-ws-remove="${i}">Убрать</button></div></article>`,
         )
         .join('') || '<p class="muted">Пусто.</p>'
-    }`;
+    }${savedCompare()}`;
+  }
+
+  // Сравнение двух сохранённых сборок бок о бок (только просмотр: сборки, черновик и
+  // хранилище не меняются). Считает тот же W.build по сохранённым полям.
+  const cmpPick = { a: 0, b: 1 };
+  function buildSaved(s) {
+    const base = W.weaponById(s.ref);
+    if (!base) return { error: `нет в Арсенале: ${s.ref}` };
+    try {
+      return {
+        built: W.build(base, [...s.mods], s.pattern ?? null, s.quality ?? 'Обычное', s.cartridge ?? null),
+        base,
+      };
+    } catch (e) {
+      return { error: e.message, base };
+    }
+  }
+  const tail = (id) => (id ? id.split(':').slice(1).join(':') : '—');
+  function savedCompare() {
+    const list = state.saved;
+    if (list.length < 2)
+      return `<section class="ws-compare"><h4>Сравнение сборок</h4><p class="muted">Для сравнения нужны две сохранённые сборки${list.length ? ' — пока одна' : ''}.</p></section>`;
+    const a = Math.min(cmpPick.a, list.length - 1),
+      b = Math.min(cmpPick.b, list.length - 1);
+    const select = (id, value, label) =>
+      `<label>${label}<select id="${id}">${list.map((x, i) => `<option value="${i}"${i === value ? ' selected' : ''}>${i + 1}. ${esc(x.name)}</option>`).join('')}</select></label>`;
+    const head = `<h4>Сравнение сборок</h4><div class="ws-compare-pick">${select('ws-cmp-a', a, 'Сборка A')}${select('ws-cmp-b', b, 'Сборка B')}</div>`;
+    if (a === b)
+      return `<section class="ws-compare">${head}<p class="muted">Выбрана одна и та же сборка — сравнивать не с чем. Выберите другую сборку B.</p></section>`;
+    const sa = list[a],
+      sb = list[b],
+      ra = buildSaved(sa),
+      rb = buildSaved(sb);
+    if (ra.error || rb.error)
+      return `<section class="ws-compare">${head}<div class="message error">${ra.error ? `A: ${esc(ra.error)}. ` : ''}${rb.error ? `B: ${esc(rb.error)}.` : ''}</div></section>`;
+    const wa = ra.built.weapon,
+      wb = rb.built.weapon;
+    const rows = FIELDS.map(([label, n, t, better]) => {
+      const va = n ? n(wa) : null,
+        vb = n ? n(wb) : null;
+      const show = (v, w) => (typeof v === 'number' ? num(v) : t ? t(w) || '—' : '—');
+      const xa = show(va, wa),
+        xb = show(vb, wb);
+      const numeric = typeof va === 'number' && typeof vb === 'number';
+      const diff = numeric && va !== vb ? vb - va : null;
+      return { label, a: xa, b: xb, diff, same: xa === xb, dir: diff === null ? 0 : Math.sign(diff) * better };
+    });
+    const info = [
+      ['Оружие', ra.base.name, rb.base.name],
+      ['Качество', sa.quality ?? 'Обычное', sb.quality ?? 'Обычное'],
+      ['Паттерн', tail(sa.pattern), tail(sb.pattern)],
+      ['Боеприпас', sa.cartridge ? tail(sa.cartridge) : 'стандартный', sb.cartridge ? tail(sb.cartridge) : 'стандартный'],
+    ];
+    const setDiff = (xa, xb) => ({
+      common: xa.filter((x) => xb.includes(x)),
+      onlyA: xa.filter((x) => !xb.includes(x)),
+      onlyB: xb.filter((x) => !xa.includes(x)),
+    });
+    const mods = setDiff(sa.mods, sb.mods);
+    const props = setDiff(wa.properties.map((p) => p.raw), wb.properties.map((p) => p.raw));
+    const combat = setDiff(ra.built.combat.map(effectText), rb.built.combat.map(effectText));
+    const open = setDiff(
+      ra.built.open.map((o) => `${o.item}: ${o.what}`),
+      rb.built.open.map((o) => `${o.item}: ${o.what}`),
+    );
+    const listRow = (label, d) =>
+      d.common.length || d.onlyA.length || d.onlyB.length
+        ? `<div class="ws-compare-set"><h5>${esc(label)}</h5>${d.onlyA.length ? `<p><span class="ws-side">Только A:</span> ${esc(d.onlyA.join(', '))}</p>` : ''}${d.onlyB.length ? `<p><span class="ws-side">Только B:</span> ${esc(d.onlyB.join(', '))}</p>` : ''}${d.common.length ? `<p class="muted"><span class="ws-side">У обеих:</span> ${esc(d.common.join(', '))}</p>` : ''}</div>`
+        : '';
+    const cell = (v, same) => `<td${same ? ' class="muted"' : ''}>${esc(v)}</td>`;
+    return `<section class="ws-compare">${head}
+      <table class="ws-compare-table"><thead><tr><th>Характеристика</th><th>A · ${esc(sa.name)}</th><th>B · ${esc(sb.name)}</th><th>B − A</th></tr></thead><tbody>
+      ${info.map(([label, x, y]) => `<tr class="${x === y ? 'is-same' : 'is-diff'}"><th>${esc(label)}</th>${cell(x, x === y)}${cell(y, x === y)}<td>${x === y ? '' : '≠'}</td></tr>`).join('')}
+      ${rows.map((r) => `<tr class="${r.same ? 'is-same' : `is-diff${dirClass(r)}`}"><th>${esc(r.label)}</th>${cell(r.a, r.same)}${cell(r.b, r.same)}<td>${r.same ? '' : r.diff !== null ? signed(r.diff) : '≠'}</td></tr>`).join('')}
+      </tbody></table>
+      ${listRow('Дополнения', mods)}${listRow('Свойства', props)}${listRow('В бою', combat)}${listRow('Пока не в расчёте', open)}
+      <p class="small-note">Разница — только между числами; «≠» — текстовое отличие. Просмотр не меняет сборки.</p></section>`;
   }
 
   function buildShell() {
@@ -281,6 +358,11 @@
       }
     });
     section.addEventListener('change', (e) => {
+      if (e.target.id === 'ws-cmp-a' || e.target.id === 'ws-cmp-b') {
+        cmpPick[e.target.id === 'ws-cmp-a' ? 'a' : 'b'] = Number(e.target.value);
+        render();
+        return;
+      }
       if (['ws-pattern', 'ws-quality', 'ws-cartridge'].includes(e.target.id)) state.change = null;
       if (e.target.id === 'ws-pattern') state.pattern = e.target.value;
       else if (e.target.id === 'ws-quality') state.quality = e.target.value;

@@ -4194,6 +4194,59 @@ summary {
 .workshop-profile {
   margin: 0.6rem 0;
 }
+/* Сравнение двух сохранённых сборок */
+.ws-compare {
+  margin-top: 1rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--line);
+}
+.ws-compare-pick {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 0.6rem;
+}
+.ws-compare-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  table-layout: fixed;
+}
+.ws-compare-table th,
+.ws-compare-table td {
+  padding: 0.2rem 0.3rem;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.ws-compare-table thead th:last-child,
+.ws-compare-table td:last-child {
+  width: 4.5rem;
+  text-align: right;
+}
+.ws-compare-table tr.is-same td {
+  color: var(--muted);
+}
+.ws-compare-table tr.is-diff th {
+  border-left: 2px solid var(--gold);
+}
+.ws-compare-table tr.is-better td:last-child {
+  color: var(--accent);
+}
+.ws-compare-table tr.is-worse td:last-child {
+  color: var(--danger);
+}
+.ws-compare-set h5 {
+  margin: 0.6rem 0 0.2rem;
+}
+.ws-compare-set p {
+  margin: 0.1rem 0;
+  overflow-wrap: anywhere;
+}
+.ws-side {
+  font-weight: 600;
+}
 /* Сравнение до/после в мастерской: только изменившиеся значения */
 .ws-preview {
   display: inline-block;
