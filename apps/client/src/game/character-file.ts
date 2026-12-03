@@ -52,7 +52,11 @@ function exactKeys(v: Record<string, unknown>, keys: readonly string[], where: s
 export function serializeCharacter(c: CharacterDocument): string {
   const problems = characterProblems(c);
   if (problems.length) throw new CharacterFileError(`Персонаж не сохранён: ${problems.join('; ')}`);
-  const character = Object.fromEntries(KEYS.map((k) => [k, c[k]]));
+  // The inventory is written only when there is one: older characters keep the same bytes.
+  const character = Object.fromEntries([
+    ...KEYS.map((k) => [k, c[k]]),
+    ...(c.inventory?.length ? [['inventory', c.inventory]] : []),
+  ]);
   return `${JSON.stringify(
     { documentType: CHARACTER_FILE_TYPE, schemaVersion: CHARACTER_SCHEMA_VERSION, character },
     null,
@@ -105,7 +109,8 @@ export function parseCharacterFile(text: string): CharacterDocument {
           // Faction tags came later (ruling 135): older files have none.
           ...('factions' in raw ? {} : { factions: [] }),
         };
-  exactKeys(c, KEYS, 'персонаже');
+  // Optional since the starting kit (2026-12): a file without it has an empty inventory.
+  exactKeys(c, 'inventory' in c ? [...KEYS, 'inventory'] : KEYS, 'персонаже');
   const doc = c as unknown as CharacterDocument;
   const problems = characterProblems(doc);
   if (problems.length) throw new CharacterFileError(`Персонаж повреждён: ${problems.join('; ')}`);

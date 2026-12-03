@@ -73,11 +73,43 @@ export interface CharacterDocument {
   readonly forceField?: string;
   /** Pattern of a refractor field («Паттерны силовых полей», ruling 205). */
   readonly forceFieldPattern?: 'Механикус' | 'Латы скитариев' | 'Корвус' | 'Ультима';
-  /** Armour items from the Arsenal (v2); `armour` above holds the ОБ used in combat. */
-  readonly armourItems: readonly { readonly name: string; readonly ref: string | null }[];
+  /**
+   * Armour items from the Arsenal (v2); `armour` above holds the ОБ used in combat. `quality`
+   * (starting kit) is a mark only: quality has no armour effect yet (author, 2026-12-03).
+   */
+  readonly armourItems: readonly {
+    readonly name: string;
+    readonly ref: string | null;
+    readonly quality?: ItemQuality;
+  }[];
+  /**
+   * Other things carried (starting kit of the generator and the like): kept as handed over,
+   * without game effects. Absent in characters made before it — the same as an empty list.
+   */
+  readonly inventory?: readonly InventoryItem[];
   /** «Особенности», implants and other combat-relevant text kept as written. */
   readonly traits: string;
   readonly notes: string;
+}
+
+export const ITEM_QUALITIES = ['Низкое', 'Обычное', 'Хорошее', 'Лучшее'] as const;
+export type ItemQuality = (typeof ITEM_QUALITIES)[number];
+
+/** A thing in the inventory; fields the source did not give are absent (never guessed). */
+export interface InventoryItem {
+  readonly name: string;
+  /** Id of the source position (Arsenal / «Инструменты и снаряжение» …); null — by name only. */
+  readonly ref: string | null;
+  /** Source sheet («Инструменты и снаряжение», «Химия» …) when known. */
+  readonly sheet?: string;
+  readonly quantity: number;
+  readonly quality?: ItemQuality;
+  /** Mass of one item in kg, when the source gives it with a unit. */
+  readonly massKg?: number;
+  /** Mass as written in the source («-», «0,5 кг» …). */
+  readonly massText?: string;
+  /** Where it came from («Именная выдача», «Стартовый выбор» …). */
+  readonly origin?: string;
 }
 
 export const CHARACTER_LIMITS = {
@@ -226,9 +258,42 @@ export function characterProblems(c: CharacterDocument): string[] {
     )
   )
     p.push('Броня: до 80 предметов');
+  if (
+    c.armourItems?.some?.(
+      (a) => a.quality !== undefined && !(ITEM_QUALITIES as readonly string[]).includes(a.quality),
+    )
+  )
+    p.push('Качество брони: Низкое, Обычное, Хорошее или Лучшее');
+  if (c.inventory !== undefined && inventoryProblem(c.inventory))
+    p.push('Инвентарь: до 80 записей');
   if (!text(c.traits, L.maxText)) p.push('Особенности слишком длинные');
   if (!text(c.notes, L.maxText)) p.push('Заметки слишком длинные');
   return p;
+}
+
+function inventoryProblem(list: unknown): boolean {
+  const L = CHARACTER_LIMITS;
+  const optional = (v: unknown, ok: (v: unknown) => boolean) => v === undefined || ok(v);
+  return (
+    !Array.isArray(list) ||
+    list.length > L.maxListItems ||
+    list.some((raw: unknown) => {
+      const i = raw as Partial<InventoryItem> | null;
+      return (
+        !i ||
+        typeof i !== 'object' ||
+        !text(i.name, L.maxItemText) ||
+        !i.name!.trim() ||
+        !(i.ref === null || text(i.ref, L.maxItemText)) ||
+        !(Number.isInteger(i.quantity) && i.quantity! >= 1 && i.quantity! <= 999) ||
+        !optional(i.sheet, (v) => text(v, L.maxItemText)) ||
+        !optional(i.quality, (v) => (ITEM_QUALITIES as readonly unknown[]).includes(v)) ||
+        !optional(i.massKg, (v) => inRange(v, [0, 1_000_000], false)) ||
+        !optional(i.massText, (v) => text(v, L.maxItemText)) ||
+        !optional(i.origin, (v) => text(v, L.maxItemText))
+      );
+    })
+  );
 }
 
 /** Current СКР by the chosen movement option. */

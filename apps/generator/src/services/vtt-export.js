@@ -32,6 +32,11 @@
       equipment: [...(character.specialtyEquipment ?? [])].map(String),
       // Оружие из «Мастерской» (решение 194): база Арсенала, паттерн и дополнения.
       weapons: root.KadatWorkshopArmory ? root.KadatWorkshopArmory() : [],
+      // Стартовые предметы расы (решения автора 2026-12-03): именные вещи сверх выбора,
+      // выбранные предметы с качеством, массой и замечаниями проверки — как есть.
+      ...(character.startingKit
+        ? { startingKit: JSON.parse(JSON.stringify(character.startingKit)) }
+        : {}),
       traits: [...(character.specialtyTraits ?? [])].map(String),
       rules: [...(character.specialtyRules ?? [])].map((r) =>
         typeof r === 'string' ? r : JSON.stringify(r),

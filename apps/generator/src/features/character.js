@@ -23,6 +23,7 @@
     step: Math.max(0, Math.min(4, saved?.step ?? 0)),
     advancementTab: 'stats',
     specialtySearch: '',
+    kitSearch: '',
     talentSearch: '',
     talentLevel: '1',
     talentCategory: '',
@@ -142,6 +143,62 @@
     }
     go(ui.step + 1);
   }
+  /** A copy of the draft with the kit picks of the current race (old drafts have none). */
+  function kitDraft() {
+    const d = structuredClone(store.get());
+    const race = engine.origins(d).race.name;
+    if (!d.startingKit || d.startingKit.race !== race || !Array.isArray(d.startingKit.picks))
+      d.startingKit = { race, picks: [] };
+    return d;
+  }
+  /** The race kit for the VTT: named items, picks with quality, problems as messages. */
+  function startingKitExport(d, c) {
+    const sum = V.kitSummary(d, c);
+    if (!sum) return null;
+    return {
+      race: sum.kit.race,
+      source: `Кадат (Персонаж) ${sum.kit.cell}`,
+      text: sum.kit.text,
+      named: sum.named.map((x) => ({
+        ...(x.item ?? {
+          id: null,
+          kind: null,
+          sheet: null,
+          rarity: null,
+          massKg: null,
+          massText: '',
+        }),
+        text: x.text,
+        name: x.name,
+        quality: x.quality,
+      })),
+      groups: sum.groups.map(({ group }) => ({
+        text: group.text,
+        count: group.count,
+        maxRarity: group.maxRarity,
+        upgrades: { ...group.upgrades },
+        note: group.note,
+      })),
+      items: sum.groups.flatMap(({ picks }, g) =>
+        picks.map((p) => ({
+          group: g,
+          ...(p.item ?? {
+            id: p.id,
+            kind: null,
+            name: p.id,
+            sheet: null,
+            rarity: null,
+            massKg: null,
+            massText: '',
+          }),
+          quality: p.quality,
+          finalRarity: p.result ? p.result.finalRarity : null,
+        })),
+      ),
+      problems: sum.groups.flatMap(({ check }) => check.problems.map((x) => x.message)),
+      unparsed: [...sum.kit.unparsed],
+    };
+  }
   function setField(name, value) {
     const d = structuredClone(store.get());
     if (name === 'regimentId') {
@@ -154,6 +211,8 @@
       d.pendingTransferFrom = null;
       d.raceChoices = {};
       d.specialtyChoices = {};
+      // Стартовые предметы выбираются по строке расы: другая раса — выбор заново.
+      delete d.startingKit;
       if (engine.origins(d).race.fixedGeneration) {
         d.mode = 'planned';
         d.rolls = engine.createDraft().rolls;
@@ -183,6 +242,13 @@
     if (event.type === 'input' && ['SELECT', 'BUTTON'].includes(target.tagName)) return;
     if (event.type === 'change' && ['text', 'search', 'number', 'textarea'].includes(target.type))
       return;
+    if (target.dataset.kitQuality) {
+      const [g, i] = target.dataset.kitQuality.split(':').map(Number);
+      const d = kitDraft();
+      if (d.startingKit.picks[g]?.[i]) d.startingKit.picks[g][i].quality = target.value;
+      change(d);
+      return;
+    }
     if (target.dataset.field) {
       setField(target.dataset.field, target.value);
       return;
@@ -260,6 +326,31 @@
     }
     if (a.openMode) {
       root.KadatModes.open(a.openMode);
+      return;
+    }
+    if (a.kitAdd !== undefined) {
+      const g = Number(a.kitAdd),
+        dk = kitDraft(),
+        sum = V.kitSummary(dk, engine.build(dk)),
+        group = sum?.groups[g]?.group,
+        qualities = group ? root.KadatStartingKit.admissible(group, a.kitId) : [];
+      if (!group || !qualities.length) return;
+      if ((dk.startingKit.picks[g] ?? []).length >= group.count) {
+        showError(`В группе уже ${group.count} предметов.`);
+        return;
+      }
+      (dk.startingKit.picks[g] ??= []).push({
+        id: a.kitId,
+        quality: qualities.includes('Обычное') ? 'Обычное' : qualities[0],
+      });
+      change(dk);
+      return;
+    }
+    if (a.kitRemove !== undefined) {
+      const [g, i] = a.kitRemove.split(':').map(Number),
+        dk = kitDraft();
+      dk.startingKit.picks[g]?.splice(i, 1);
+      change(dk);
       return;
     }
     if (a.selectSpecialty) {
@@ -368,6 +459,8 @@
       return;
     }
     lastCharacter = engine.build(store.get());
+    const kit = startingKitExport(store.get(), lastCharacter);
+    if (kit) lastCharacter.startingKit = kit;
     $('#result').innerHTML = V.dossier(lastCharacter);
     resultMode = true;
     root.KadatModes.open('character');
@@ -449,6 +542,7 @@
     d.pendingTransferFrom = null;
     d.raceChoices = {};
     d.specialtyChoices = {};
+    delete d.startingKit;
     if (!engine.specialties(d).some((s) => s.id === d.specialtyId)) d.specialtyId = 'none';
     resultMode = false;
     ui.step = 0;

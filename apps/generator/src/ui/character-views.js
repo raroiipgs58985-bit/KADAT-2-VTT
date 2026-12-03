@@ -124,7 +124,127 @@
       <div class="specialty-picker">${filtered.map((s) => `<button type="button" class="specialty-tile ${s.id === d.specialtyId ? "selected" : ""}" data-select-specialty="${esc(s.id)}" aria-pressed="${s.id === d.specialtyId}"><span class="card-eyebrow">${esc(s.category ?? "Без назначения")}</span><strong>${esc(s.name)}</strong><span>${s.xpCost ? n(s.xpCost) + " ОО" : "Без стоимости"}</span></button>`).join("") || "<p>Ничего не найдено.</p>"}</div>
       ${originCard("ВЫБРАННОЕ НАЗНАЧЕНИЕ", c.specialty, "specialty")}
       <div class="equipment-preview"><h4>Стартовое снаряжение</h4>${U.equipment([["Специальность", c.specialty.equipment]])}</div>
+      ${startingKit(d, c, ui)}
       ${choiceFields(c.specialty.choices ?? [], d.specialtyChoices, "specialty")}`;
+  }
+  // Стартовое снаряжение расы (решения автора 2026-12-03): именные вещи сверх выбора и
+  // выбор предметов Арсенала по группам строки «Снаряжение» листа «Кадат (Персонаж)».
+  // Допуск и качество проверяет общий модуль правил (window.KadatStartingKit).
+  const QUALITIES = ["Низкое", "Обычное", "Хорошее", "Лучшее"];
+  function kitPicks(d, kit) {
+    const s = d.startingKit;
+    const ok =
+      s &&
+      typeof s === "object" &&
+      s.race === kit.race &&
+      Array.isArray(s.picks);
+    return kit.groups.map((g, i) =>
+      (ok && Array.isArray(s.picks[i]) ? s.picks[i] : [])
+        .filter(
+          (p) => p && typeof p.id === "string" && QUALITIES.includes(p.quality),
+        )
+        .slice(0, 50)
+        .map((p) => ({ id: p.id, quality: p.quality })),
+    );
+  }
+  const kitItem = (item) =>
+    item && {
+      id: item.id,
+      kind: item.kind,
+      name: item.name,
+      sheet: item.sheet,
+      rarity: item.rarity,
+      massKg: item.massKg,
+      massText: item.massText,
+    };
+  /** The race kit with the player's picks checked; null without a kit line or rules bundle. */
+  function kitSummary(d, c) {
+    const K = root.KadatStartingKit;
+    const kit = K && K.forRace(c.race.name);
+    if (!kit) return null;
+    const picks = kitPicks(d, kit);
+    return {
+      kit,
+      named: kit.named.map((text) => {
+        const r = K.named(text);
+        return {
+          text,
+          name: r.name,
+          quality: r.quality,
+          item: kitItem(r.item),
+        };
+      }),
+      groups: kit.groups.map((group, i) => {
+        const check = K.check(group, picks[i]);
+        let known = 0;
+        return {
+          group,
+          check,
+          picks: picks[i].map((p) => {
+            const item = K.byId(p.id);
+            return {
+              ...p,
+              item: kitItem(item),
+              result: item ? check.picks[known++] : null,
+              qualities: K.admissible(group, p.id),
+            };
+          }),
+        };
+      }),
+    };
+  }
+  const rarityText = (v) =>
+    v === null || v === undefined ? "—" : v < 0 ? `−${-v}` : String(v);
+  const massText = (item) =>
+    item.massKg !== null
+      ? `${String(item.massKg).replace(".", ",")} кг`
+      : item.massText || "—";
+  function startingKit(d, c, ui) {
+    const sum = kitSummary(d, c);
+    if (!sum) return "";
+    const K = root.KadatStartingKit;
+    const named = sum.named
+      .map(
+        (x) =>
+          `<li><strong>${esc(x.name)}</strong>${x.quality ? ` · ${esc(x.quality)}` : ""} <small class="muted">${x.item ? `${esc(x.item.sheet)} · редкость ${rarityText(x.item.rarity)}` : "нет однозначной позиции в Арсенале — передаётся названием"}</small></li>`,
+      )
+      .join("");
+    const groups = sum.groups
+      .map(({ group, check, picks }, gi) => {
+        const used = (q) => picks.filter((p) => p.quality === q).length;
+        const full = picks.length >= group.count;
+        const rows = picks
+          .map(
+            (p, pi) =>
+              `<tr><th>${esc(p.item ? p.item.name : p.id)}<small class="muted"> ${p.item ? esc(p.item.sheet) : "нет в Арсенале"}</small></th><td>${p.result ? `${rarityText(p.item.rarity)}${p.result.finalRarity !== p.item.rarity ? ` → ${rarityText(p.result.finalRarity)}` : ""}` : "—"}</td><td>${p.item ? esc(massText(p.item)) : "—"}</td><td><select data-kit-quality="${gi}:${pi}" aria-label="Качество: ${esc(p.item ? p.item.name : p.id)}">${(p.qualities.includes(p.quality) ? p.qualities : [p.quality, ...p.qualities]).map((q) => `<option ${q === p.quality ? "selected" : ""}>${q}</option>`).join("")}</select></td><td><button type="button" class="quiet" data-kit-remove="${gi}:${pi}">Убрать</button></td></tr>`,
+          )
+          .join("");
+        const query = ui.kitSearch ?? "";
+        const results = query.trim() ? K.search(group, query, 20) : [];
+        const found = results
+          .map((r) => {
+            const reason =
+              r.rarity === null
+                ? "редкость не определена"
+                : !r.qualities.length
+                  ? `редкость ${rarityText(r.rarity)} выше потолка`
+                  : r.qualities.length === 1
+                    ? "только в низком качестве"
+                    : "";
+            return `<li><span><strong>${esc(r.name)}</strong> <small class="muted">${esc(r.sheet)} · редкость ${rarityText(r.rarity)} · ${esc(massText(r))}${reason ? ` · ${reason}` : ""}</small></span><button type="button" class="secondary" data-kit-add="${gi}" data-kit-id="${esc(r.id)}" ${full || !r.qualities.length ? "disabled" : ""}>Добавить</button></li>`;
+          })
+          .join("");
+        return `<div class="kit-group" data-kit-group="${gi}"><p><strong>${esc(group.text)}</strong>${group.note ? ` <small class="muted">(${esc(group.note)} — примечание, без эффекта)</small>` : ""}</p>
+          <p class="small-note">Выбрано ${picks.length} из ${group.count} · «Хорошее» ${used("Хорошее")}/${group.upgrades.Хорошее} · «Лучшее» ${used("Лучшее")}/${group.upgrades.Лучшее} · потолок по базовой редкости ${rarityText(group.maxRarity)} включительно</p>
+          ${rows ? `<div class="table-scroll"><table class="result-table kit-picks"><thead><tr><th>Предмет</th><th>Редкость</th><th>Масса</th><th>Качество</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : ""}
+          ${check.problems.length ? `<ul class="kit-problems">${check.problems.map((x) => `<li>${esc(x.message)}</li>`).join("")}</ul>` : ""}
+          ${field("Найти предмет Арсенала", `<input type="search" data-ui="kitSearch" value="${esc(query)}" placeholder="Название, лист или раздел">`)}
+          ${found ? `<ul class="kit-results">${found}</ul>` : query.trim() ? "<p>Ничего не найдено.</p>" : ""}</div>`;
+      })
+      .join("");
+    return `<section class="equipment-preview starting-kit" aria-label="Стартовые предметы расы"><h4>Стартовые предметы расы <small class="muted">«Кадат (Персонаж)» ${esc(sum.kit.cell)}</small></h4>
+      ${named ? `<p>Выдаётся сверх выбора:</p><ul class="kit-named">${named}</ul>` : ""}${groups}${sum.kit.unparsed.length ? `<p class="small-note">Не разобрано: ${esc(sum.kit.unparsed.join("; "))}</p>` : ""}
+      <p class="small-note">Качество оружия передаётся в VTT как в мастерской; у прочих предметов качество пока без игровых эффектов.</p></section>`;
   }
   function stats(d, c, engine, ui, data) {
     const fixed = c.race.fixedGeneration,
@@ -360,5 +480,6 @@
     review,
     live,
     dossier,
+    kitSummary,
   };
 })(window);

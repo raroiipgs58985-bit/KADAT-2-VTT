@@ -8,6 +8,7 @@ import {
   characterProblems,
   emptyCharacter,
   type CharacterDocument,
+  type InventoryItem,
 } from '../game/character';
 import {
   characterFromProfile,
@@ -691,6 +692,14 @@ export function CharacterEditor(props: { onClose: () => void; notify: Notify }) 
           </p>
         )}
 
+        <h3>Инвентарь</h3>
+        <InventoryList
+          items={doc.inventory ?? []}
+          onChange={(inventory) =>
+            setDoc((d) => (inventory.length ? { ...d, inventory } : withoutKey(d, 'inventory')))
+          }
+        />
+
         <h3>Особенности и импланты</h3>
         <textarea rows={3} value={doc.traits} onChange={(e) => set({ traits: e.target.value })} />
         <h3>Заметки</h3>
@@ -730,6 +739,85 @@ function withoutKey<T extends object>(o: T, key: string | null): T {
 const currentOr = (d: CharacterDocument) => d.movement.options[d.movement.current]?.skr ?? 3;
 
 /** Items chosen from the Arsenal, with their profile line. */
+/** Other things carried: kept as handed over, without game effects (starting kit, 2026-12). */
+function InventoryList(props: {
+  items: readonly InventoryItem[];
+  onChange: (items: InventoryItem[]) => void;
+}) {
+  if (!props.items.length) return <p className="muted small">Пусто.</p>;
+  const total = props.items.reduce(
+    (sum, it) => (it.massKg === undefined ? sum : sum + it.massKg * it.quantity),
+    0,
+  );
+  const unknownMass = props.items.some((it) => it.massKg === undefined);
+  return (
+    <>
+      <ul className="arsenal-items" data-testid="inventory">
+        {props.items.map((it, i) => (
+          <li key={`${it.ref ?? it.name}-${it.quality ?? ''}-${i}`}>
+            <div>
+              <strong>{it.name}</strong>
+              <span className="muted small">
+                {[
+                  it.sheet,
+                  it.quality ? `качество «${it.quality}»` : null,
+                  it.massKg !== undefined
+                    ? `масса ${String(it.massKg).replace('.', ',')} кг`
+                    : it.massText
+                      ? `масса: ${it.massText}`
+                      : 'масса не указана',
+                  it.origin,
+                  it.ref ? null : 'только название',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+              <label className="small">
+                штук{' '}
+                <input
+                  type="number"
+                  min={1}
+                  max={999}
+                  value={it.quantity}
+                  aria-label={`Количество: ${it.name}`}
+                  style={{ width: '4em' }}
+                  onChange={(e) =>
+                    props.onChange(
+                      props.items.map((x, j) =>
+                        j === i
+                          ? {
+                              ...x,
+                              quantity: Math.max(
+                                1,
+                                Math.min(999, Math.round(Number(e.target.value) || 1)),
+                              ),
+                            }
+                          : x,
+                      ),
+                    )
+                  }
+                />
+              </label>
+            </div>
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => props.onChange(props.items.filter((_, j) => j !== i))}
+            >
+              Убрать
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="muted small">
+        Масса известных предметов: {String(Math.round(total * 1000) / 1000).replace('.', ',')} кг
+        {unknownMass ? ' (у части предметов масса не указана)' : ''}. Игровых эффектов у инвентаря
+        нет.
+      </p>
+    </>
+  );
+}
+
 function ItemList(props: {
   items: readonly {
     name: string;
@@ -738,6 +826,7 @@ function ItemList(props: {
     count?: number;
     spares?: number;
     ammo?: string;
+    quality?: string;
   }[];
   describe: (ref: string | null) => string;
   onRemove: (index: number) => void;
@@ -760,6 +849,9 @@ function ItemList(props: {
         <li key={`${it.ref ?? it.name}-${i}`}>
           <div>
             <strong>{it.name}</strong>
+            {it.quality && it.quality !== 'Обычное' && (
+              <span className="small"> · качество «{it.quality}»</span>
+            )}
             <span className="muted small">{props.describe(it.ref)}</span>
             {props.onSling && (
               <label className="check small">

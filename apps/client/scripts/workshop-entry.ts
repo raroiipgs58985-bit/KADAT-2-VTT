@@ -13,6 +13,19 @@ import {
   qualityRarity,
   type Quality,
 } from '../../../packages/canonical-data/src/weapon-mods';
+import gearDataset from '../../../packages/canonical-data/dataset/arsenal-gear.json';
+import type { GearDataset } from '../../../packages/canonical-data/src/gear';
+import {
+  kitCatalog,
+  resolveNamedItem,
+  type KitCatalogItem,
+} from '../../../packages/canonical-data/src/kit-catalog';
+import { raceStartingKit } from '../../../packages/canonical-data/src/race-kits';
+import {
+  admissibleQualities,
+  checkKitGroup,
+  type StartingKitGroup,
+} from '../../../packages/canonical-data/src/starting-kit';
 
 const usable = arsenal.weapons.filter((w) => !weaponProblem(w));
 (window as unknown as { KadatWorkshop: unknown }).KadatWorkshop = {
@@ -36,4 +49,45 @@ const usable = arsenal.weapons.filter((w) => !weaponProblem(w));
     quality: Quality = 'Обычное',
     cartridge: string | null = null,
   ) => buildWeapon(arsenal, w, mods, pattern, quality, cartridge),
+};
+
+// Стартовое снаряжение расы (решения автора 2026-12-03): строка «Снаряжение» листа
+// «Кадат (Персонаж)», предметы Арсенала и проверка группы общим модулем правил.
+const catalog = kitCatalog(arsenal, gearDataset as unknown as GearDataset);
+const itemById = new Map(catalog.map((c) => [c.id, c]));
+const missingCount = (group: StartingKitGroup, picks: readonly unknown[]) =>
+  picks.length === group.count
+    ? null
+    : { code: 'count', message: `Выбрано ${picks.length} из ${group.count} («${group.text}»)` };
+const withQualities = (group: StartingKitGroup, item: KitCatalogItem) => ({
+  ...item,
+  qualities: admissibleQualities(group, item),
+});
+(window as unknown as { KadatStartingKit: unknown }).KadatStartingKit = {
+  forRace: (race: string) => raceStartingKit(race),
+  byId: (id: string) => itemById.get(id) ?? null,
+  search: (group: StartingKitGroup, query: string, limit = 30) =>
+    searchArsenal(catalog, query, limit).map((c) => withQualities(group, c)),
+  admissible: (group: StartingKitGroup, id: string) => {
+    const item = itemById.get(id);
+    return item ? admissibleQualities(group, item) : [];
+  },
+  named: (text: string) => resolveNamedItem(catalog, text),
+  /** Picks by id; an id missing from the catalog is reported, never dropped. */
+  check: (group: StartingKitGroup, picks: readonly { id: string; quality: Quality }[]) => {
+    const known = picks.filter((p) => itemById.has(p.id));
+    const r = checkKitGroup(
+      group,
+      known.map((p) => ({ item: itemById.get(p.id)!, quality: p.quality })),
+    );
+    // The count is of every pick, known or not; an unknown id is a problem of its own.
+    const problems: { code: string; index?: number; message: string }[] = [
+      ...(missingCount(group, picks) ? [missingCount(group, picks)!] : []),
+      ...r.problems.filter((x) => x.code !== 'count'),
+      ...picks
+        .filter((p) => !itemById.has(p.id))
+        .map((p) => ({ code: 'unknown-item', message: `Нет в Арсенале: ${p.id}` })),
+    ];
+    return { ok: problems.length === 0, picks: r.picks, problems };
+  },
 };
