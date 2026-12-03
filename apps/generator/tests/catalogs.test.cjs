@@ -96,7 +96,7 @@ console.log(
 );
 
 const hashes = {
-  character: "ddccec36481ebf81b4fc90b64d3a2be70d54e7d13c26e8a1e7e6835bee396dde",
+  character: "16fde6972b806f74ff3215c73c6eab4df032c7096c8198e468bd79f8bc870854",
   advancement:
     "c7c07f49b224dff6dcfb8dab4fde6add9e5b25040451ed83fdfa3656fcb92088",
   data: "9f21e50c30bc6a2a6a38a1fe3bd9ee35a197d8f82c4804dff0aab3ba75a039d9",

@@ -91,6 +91,24 @@ assert(
 );
 d.plannedAdditions.НС = NaN;
 assert(engine.validate(d).some((e) => e.step === 2));
+// Decision 209: Инкуб stays in the catalog (1000 ОО) but is not offered at character creation.
+{
+  const inkub = data.specialties.find((s) => s.id === "inkub");
+  assert.equal(inkub.xpCost, 1000);
+  const k = { ...engine.createDraft(), raceId: "drukhari", mode: "random" };
+  k.rolls = Object.fromEntries(data.stats.map((s) => [s, 11]));
+  for (const choice of engine.origins(k).race.choices ?? [])
+    k.raceChoices[choice.id] = choice.options.slice(0, choice.count ?? 1);
+  const offered = engine.specialties(k).map((s) => s.id);
+  assert(!offered.includes("inkub"));
+  assert(offered.includes("kabalit-voin"));
+  assert.equal(engine.validate(k).length, 0);
+  k.specialtyId = "inkub";
+  assert(
+    engine.validate(k).some((e) => e.field === "specialty" && e.step === 1),
+  );
+  assert.equal(engine.build(k).specialty.id, "inkub");
+}
 console.log(
   `Character: ${fixtures.length} baseline scenarios, immutable catalogs, purchases/refunds, caps, generation and preserved ambiguities OK.`,
 );

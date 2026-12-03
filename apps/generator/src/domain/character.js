@@ -125,9 +125,10 @@
       return data.specialties.filter(
         (s) =>
           s.id === "none" ||
-          ((s.allowedRaces ?? []).includes(
-            race.generatedXeno ? "human" : race.id,
-          ) &&
+          (s.startingAvailable !== false &&
+            (s.allowedRaces ?? []).includes(
+              race.generatedXeno ? "human" : race.id,
+            ) &&
             (!s.gender || s.gender === draft.gender) &&
             (!race.generatedXeno ||
               !["Адепта Сороритас", "Квесторис", "Астартес"].includes(

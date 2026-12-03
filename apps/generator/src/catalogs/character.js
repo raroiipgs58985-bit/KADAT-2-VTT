@@ -4757,6 +4757,8 @@ window.KADAT_DATA = {
       ],
       choices: [],
       xpCost: 1000,
+      // Author's decision 209: not offered when creating a starting character (for now).
+      startingAvailable: false,
     },
   ],
 };
