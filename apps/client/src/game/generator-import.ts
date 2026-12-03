@@ -1,10 +1,15 @@
 import { canonicalTalents } from './talents';
 import {
+  MOUNT_POINTS,
+  type MountPoint,
+} from '../../../../packages/canonical-data/src/weapon-mounts';
+import {
   CHARACTERISTICS,
   CHARACTER_LIMITS,
   emptyCharacter,
   ITEM_QUALITIES,
   splitProfileList,
+  validMounts,
   type CharacterDocument,
   type InventoryItem,
   type ItemQuality,
@@ -43,6 +48,8 @@ export interface GeneratorCharacter {
     readonly name: string;
     readonly ref: string;
     readonly mods: readonly string[];
+    /** Layout of the universal-mount points (point → module), when the workshop gave one. */
+    readonly mounts?: Readonly<Record<string, string>>;
     readonly pattern?: string;
     readonly quality?: string;
     readonly underbarrel?: string;
@@ -132,6 +139,7 @@ export function characterFromGenerator(g: GeneratorCharacter, id: string): Chara
     name: string;
     ref: string | null;
     mods?: readonly string[];
+    mounts?: Partial<Record<MountPoint, string>>;
     pattern?: string;
     quality?: 'Низкое' | 'Обычное' | 'Хорошее' | 'Лучшее';
     underbarrel?: string;
@@ -152,6 +160,21 @@ export function characterFromGenerator(g: GeneratorCharacter, id: string): Chara
     const mods = Array.isArray(w?.mods)
       ? (w.mods as unknown[]).filter((m): m is string => typeof m === 'string').slice(0, 20)
       : [];
+    // The layout is carried exactly as the workshop saved it; a layout that does not fit the
+    // modules of the build is dropped whole (the modules stay), never repaired or guessed.
+    const mounts =
+      w?.mounts !== undefined && validMounts(w.mounts, mods)
+        ? (Object.fromEntries(
+            MOUNT_POINTS.filter((p) => typeof w.mounts?.[p] === 'string').map((p) => [
+              p,
+              w.mounts![p],
+            ]),
+          ) as Partial<Record<MountPoint, string>>)
+        : undefined;
+    if (w?.mounts !== undefined && !mounts)
+      unmatched.push(
+        `${String(w?.name ?? '?')} (раскладка креплений не совпадает с модулями — не перенесена)`,
+      );
     const pattern = typeof w?.pattern === 'string' ? w.pattern : undefined;
     const quality = (['Низкое', 'Хорошее', 'Лучшее'] as const).find((q) => q === w?.quality);
     const cartridge = typeof w?.cartridge === 'string' ? w.cartridge : undefined;
@@ -171,6 +194,7 @@ export function characterFromGenerator(g: GeneratorCharacter, id: string): Chara
         name: String(w.name || base.name).slice(0, 200),
         ref: base.id,
         ...(mods.length ? { mods } : {}),
+        ...(mounts ? { mounts } : {}),
         ...(pattern ? { pattern } : {}),
         ...(quality ? { quality } : {}),
         ...(underbarrel ? { underbarrel } : {}),

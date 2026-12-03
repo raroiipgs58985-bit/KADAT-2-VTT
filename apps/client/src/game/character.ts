@@ -1,3 +1,8 @@
+import {
+  MOUNT_POINTS,
+  UNIVERSAL_MOUNT,
+  type MountPoint,
+} from '../../../../packages/canonical-data/src/weapon-mounts';
 /**
  * Character for combat (author rulings 47–51): only what the fight needs. A ready character
  * is saved to a file and taken into new sessions without re-creating it.
@@ -60,6 +65,12 @@ export interface CharacterDocument {
     readonly ammo?: string;
     /** Attachments of «Дополнения к оружию» put on in the workshop (ruling 194), by name. */
     readonly mods?: readonly string[];
+    /**
+     * Where the workshop put modules on the «Универсальное крепление» (Арсенал, строка 8):
+     * point → module name. Every module named here is also in `mods` (the effects come from
+     * `mods` only, once). Absent — no layout was given (older files and builds): none is made up.
+     */
+    readonly mounts?: Readonly<Partial<Record<MountPoint, string>>>;
     /** The weapon pattern (ruling 183/194): `sheet:name` of the Arsenal pattern. */
     readonly pattern?: string;
     /** Battery or bolt shell loaded (ruling 202): `sheet:name` of the Arsenal ammunition. */
@@ -160,6 +171,29 @@ const inRange = (v: unknown, [lo, hi]: readonly [number, number], integer = true
 const text = (v: unknown, max: number) => typeof v === 'string' && v.length <= max;
 
 /** Every problem that makes the character unusable in combat; empty when it is valid. */
+/**
+ * A layout of universal-mount points is valid when it names only the four points, one module
+ * per point, no module twice, each one among the weapon's `mods` together with the mount.
+ */
+export function validMounts(mounts: unknown, mods: unknown): boolean {
+  if (typeof mounts !== 'object' || mounts === null || Array.isArray(mounts)) return false;
+  const list = Array.isArray(mods) ? (mods as unknown[]) : [];
+  const entries = Object.entries(mounts as Record<string, unknown>);
+  const names = entries.map(([, v]) => v);
+  return (
+    entries.length > 0 &&
+    entries.every(
+      ([k, v]) =>
+        (MOUNT_POINTS as readonly string[]).includes(k) &&
+        typeof v === 'string' &&
+        v.trim() !== '' &&
+        list.includes(v),
+    ) &&
+    new Set(names).size === names.length &&
+    list.includes(UNIVERSAL_MOUNT)
+  );
+}
+
 export function characterProblems(c: CharacterDocument): string[] {
   const factionProblem =
     !Array.isArray(c.factions) || c.factions.some((f) => typeof f !== 'string')
@@ -238,6 +272,7 @@ export function characterProblems(c: CharacterDocument): string[] {
             w.mods.length <= 20 &&
             w.mods.every((m: unknown) => text(m, L.maxItemText)))
         ) ||
+        !(w.mounts === undefined || validMounts(w.mounts, w.mods)) ||
         !(w.pattern === undefined || text(w.pattern, L.maxItemText)) ||
         !(w.underbarrel === undefined || text(w.underbarrel, L.maxItemText)) ||
         !(w.cartridge === undefined || text(w.cartridge, L.maxItemText)) ||

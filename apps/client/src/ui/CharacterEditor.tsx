@@ -1,3 +1,9 @@
+import {
+  MOUNT_POINTS,
+  UNIVERSAL_MOUNT,
+  mountPointName,
+  type MountPoint,
+} from '../../../../packages/canonical-data/src/weapon-mounts';
 import { suitProblem } from '../game/power-armour';
 import { canonicalTalent } from '../game/talents';
 import { useEffect, useState } from 'react';
@@ -827,6 +833,8 @@ function ItemList(props: {
     spares?: number;
     ammo?: string;
     quality?: string;
+    mods?: readonly string[];
+    mounts?: Readonly<Partial<Record<MountPoint, string>>>;
   }[];
   describe: (ref: string | null) => string;
   onRemove: (index: number) => void;
@@ -853,6 +861,7 @@ function ItemList(props: {
               <span className="small"> · качество «{it.quality}»</span>
             )}
             <span className="muted small">{props.describe(it.ref)}</span>
+            <WeaponModules mods={it.mods} mounts={it.mounts} />
             {props.onSling && (
               <label className="check small">
                 <input
@@ -931,6 +940,38 @@ function ItemList(props: {
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * Modules of a workshop weapon, each named once: those on the universal-mount points under
+ * «Крепления» (every point, empty ones too), the rest under «Дополнения». Without a layout
+ * (older files and builds) every module is listed as before and no point is shown.
+ */
+function WeaponModules(props: {
+  mods?: readonly string[] | undefined;
+  mounts?: Readonly<Partial<Record<MountPoint, string>>> | undefined;
+}) {
+  const mods = props.mods ?? [];
+  const mounts = props.mounts;
+  if (!mods.length && !mounts) return null;
+  const onMounts = new Set(mounts ? Object.values(mounts) : []);
+  const plain = mods.filter((m) => !onMounts.has(m) && !(mounts && m === UNIVERSAL_MOUNT));
+  return (
+    <div className="weapon-modules small">
+      {plain.length > 0 && <div data-testid="weapon-mods">Дополнения: {plain.join(', ')}</div>}
+      {mounts && (
+        <div data-testid="weapon-mounts">
+          {UNIVERSAL_MOUNT}:{' '}
+          {MOUNT_POINTS.map((p) => (
+            <span key={p} data-mount={p} className={mounts[p] ? undefined : 'muted'}>
+              {p !== MOUNT_POINTS[0] && ' · '}
+              {mountPointName[p]} — {mounts[p] ?? 'пусто'}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
