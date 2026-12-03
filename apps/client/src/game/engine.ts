@@ -156,6 +156,7 @@ import {
   shieldZones,
 } from './arsenal';
 import { canonicalTalents } from './talents';
+import { powerSuit, suitProblem, suitStat } from './power-armour';
 import {
   hasExoticProficiency,
   hasProficiency,
@@ -274,6 +275,8 @@ export interface EngineState {
   armourIgnored?: string;
   /** Плазма Астартес (ruling 201): shots fired in the maximal mode in a row, by weapon. */
   rmpStreak?: Record<WeaponId, number>;
+  /** Ablative points left on power armour (ruling 207), by wearer. */
+  ablative?: Record<ActorId, number>;
   /** Force fields out of action (overheated, overloaded) till this round, by bearer (ruling 204). */
   fieldDown?: Record<ActorId, number>;
   /** Per attack and target: a field that cancels the whole attack («отменяет все попадания»). */
@@ -1464,6 +1467,13 @@ function resolveHit(
 ) {
   const attacker = combatant(b, command.actor).character;
   const target = combatant(b, command.target).character;
+  const suit = powerSuit(target);
+  // «Горжет (Х)» (ruling 207): a head hit — к10 above Х, and the hit goes to the torso.
+  if (suit?.gorget !== null && suit?.gorget !== undefined && hit.location === 'Head') {
+    const d = rollDie(10, rng).value;
+    logs.push({ type: 'gorget', actor: command.target, roll: d, rating: suit.gorget });
+    if (d > suit.gorget) hit = { ...hit, location: 'Torso' };
+  }
   const sl = bonusOf(attacker, 'СЛ');
   const baseTraits: readonly WeaponTraitReference[] =
     info.kind === 'melee' &&
@@ -1589,6 +1599,14 @@ function resolveHit(
   for (const t of talentBonus.penetration) notes.push(`${t.talent}: ББ +${t.value}`);
   // Force fields (ruling 204): the field first, then the armour.
   const field = forceFieldHit(b, state, command, hit, total, rng, logs);
+  // «ТД» (ruling 207): weapons whose ББ is not above the second profile of the zone — damage /2.
+  const zoneKey = zoneOf(hit.location);
+  if (suit?.secondProfile && zoneKey && penetration <= suit.secondProfile[zoneKey]) {
+    total = Math.floor(total / 2);
+    notes.push(
+      `ТД: ББ ${penetration} не выше второго профиля (${suit.secondProfile[zoneKey]}) — урон /2`,
+    );
+  }
   if (field) {
     total = field.total;
     penetration = Math.max(0, penetration - field.penetrationMinus);
@@ -1650,6 +1668,18 @@ function resolveHit(
     penetration: 0,
     weaponClass: info.weaponClass,
   });
+  // «ТД (Х)», «Аблятив (Х)» (ruling 207): what passes the armour is taken off the ablative
+  // points first, then the wounds.
+  if (suit?.ablative) {
+    const pool = state.ablative?.[command.target] ?? suit.ablative;
+    const through = Math.max(0, total - Math.max(0, ob - penetration));
+    const absorbed = Math.min(pool, through);
+    if (absorbed > 0) {
+      total -= absorbed;
+      state.ablative = { ...state.ablative, [command.target]: pool - absorbed };
+      notes.push(`Аблятивная прочность: −${absorbed} (осталось ${pool - absorbed})`);
+    }
+  }
   // Runtime ВН: «Токсичное» lowers it during the fight (ruling 95).
   const runtimeVN = state.wounds.combat.actors[command.target]!.characteristics.ВН!;
   const vn = { value: runtimeVN.baseValue, super: runtimeVN.baseSuper };
@@ -2067,7 +2097,7 @@ function resolveHit(
   // without consequences; the target burns for Y rounds.
   const fire = fireProperty(traits);
   if (fire && state.wounds.actors[command.target]?.life.status === 'ALIVE') {
-    const dex = target.characteristics.ЛВ;
+    const dex = suitStat(target, 'ЛВ');
     const check = resolveCheck(
       {
         baseValue: dex.value,
@@ -2322,7 +2352,7 @@ function resolveHit(
     hasTrait(traits, 'Гравитонное') &&
     state.wounds.actors[command.target]?.life.status === 'ALIVE'
   ) {
-    const sl = target.characteristics.СЛ;
+    const sl = suitStat(target, 'СЛ');
     const gm = { kind: 'weapon-property', id: 'Свойства оружия: Гравитонное' };
     const check = resolveCheck(
       {
@@ -3635,8 +3665,8 @@ function zoneDodge(
   const src = { kind: 'gm', id: `Уклонение: ${label}` };
   const check = resolveCheck(
     {
-      baseValue: c.characteristics.ЛВ.value,
-      finalSuper: c.characteristics.ЛВ.super,
+      baseValue: suitStat(c, 'ЛВ').value,
+      finalSuper: suitStat(c, 'ЛВ').super,
       context: {
         ...context(state.wounds.combat, id, command.actor),
         modifiers: [
@@ -4500,7 +4530,10 @@ function resolveAttack(
   const spareJam =
     effects.some((e) => e.kind === 'no-jam') ||
     (effects.some((e) => e.kind === 'first-jam-ignored') && !state.jamSpared?.[command.weapon]);
-  const mounted = effects.some((e) => e.kind === 'braced');
+  // «Авто-стабилизация» of a power armour (ruling 207): heavy weapons fire as braced.
+  const mounted =
+    effects.some((e) => e.kind === 'braced') ||
+    !!powerSuit(combatant(b, command.actor).character)?.autoStabilised;
   const streak = effects.find((e) => e.kind === 'rmp-streak');
   if (
     streak &&
@@ -5601,6 +5634,39 @@ function forceFieldHit(
   const notes: string[] = [];
   let penetrationMinus = 0;
   const own = activeField(b, state, target);
+  // «СП» of a power armour (ruling 207): «СП (3к10+5)» as a refractor, «СП (35/1)» — −35.
+  const suit = powerSuit(combatant(b, target).character);
+  const downNow =
+    state.fieldDown?.[target] !== undefined &&
+    state.wounds.combat.session.roundNumber <= state.fieldDown[target]!;
+  if (suit?.field && !own && !downNow) {
+    const dice = Array.from(
+      { length: suit.field.dice },
+      () => rollDie(suit.field!.sides, rng).value,
+    );
+    const ones = dice.filter((d) => d === 1).length >= 2;
+    const tens = dice.filter((d) => d === suit.field!.sides).length >= 2;
+    if (ones) notes.push('Поле доспеха: дубль единиц — не сработало');
+    else {
+      const cut = dice.reduce((a, d) => a + d, 0) + suit.field.plus;
+      total = Math.max(0, total - cut);
+      notes.push(`Поле доспеха: урон −${cut}`);
+      if (tens) notes.push(`Поле доспеха перегрелось на ${fieldOff(state, target, rng)} р.`);
+    }
+  }
+  // «СП (Х/Y)» (ruling 207): −Х; damage above Х overloads the field — gone for Y rounds.
+  if (suit?.flatField && !own && !downNow) {
+    const over = total > suit.flatField.value;
+    total = Math.max(0, total - suit.flatField.value);
+    notes.push(`Поле доспеха: урон −${suit.flatField.value}`);
+    if (over) {
+      state.fieldDown = {
+        ...state.fieldDown,
+        [target]: state.wounds.combat.session.roundNumber + suit.flatField.overload,
+      };
+      notes.push(`Поле доспеха перегружено на ${suit.flatField.overload} р.`);
+    }
+  }
   // Whole-attack fields: one roll per attack and target.
   const key = `${hit.attackId}:${target}`;
   if (own === 'Конверсионное поле' || own === 'Поле переноса') {
@@ -6600,6 +6666,8 @@ export function addCombatant(
 ): ActorId {
   if (combatStarted(b)) throw new Error('Участников добавляют до начала боя');
   const problems = characterProblems(character);
+  const suit = suitProblem(character);
+  if (suit) problems.push(suit);
   if (problems.length) throw new Error(`Персонаж не готов: ${problems.join('; ')}`);
   let id = character.id;
   for (let n = 2; b.roster[id]; n++) id = `${character.id}-${n}`;
@@ -7285,7 +7353,7 @@ export function turnAction(b: Battle, command: TurnActionCommand, source: DiceSo
       if (!held) throw new Error('Персонаж не опутан частично');
       const turn = combat.session.turn!;
       if (turn.od < 1) throw new Error('Нужен 1 ОД (решение 161)');
-      const sl = combatant(b, command.actor).character.characteristics.СЛ;
+      const sl = suitStat(combatant(b, command.actor).character, 'СЛ');
       const check = resolveCheck(
         { baseValue: sl.value, finalSuper: sl.super, context: base.context },
         tape,

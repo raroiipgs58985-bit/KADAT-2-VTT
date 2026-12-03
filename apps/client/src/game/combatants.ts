@@ -14,6 +14,7 @@ import type { ArsenalWeapon } from '../../../../packages/canonical-data/src/arse
 import { battleWeapons, combatant, actorIds, type ActorId, type Battle } from './model';
 import { currentSkr, type CharacterDocument } from './character';
 import { canonicalTalents } from './talents';
+import { suitStat } from './power-armour';
 
 /**
  * Builds the rules-engine runtime of every participant from its character (step 4): the
@@ -28,17 +29,20 @@ export const engineProvenance = {
 };
 const ref = (actorId: string) => ({ actorId });
 
+/** Characteristics in the fight: a worn power armour or servo suit counts (ruling 207). */
 export function characteristicsOf(c: CharacterDocument): Characteristics {
   return Object.fromEntries(
-    Object.entries(c.characteristics).map(([k, v]) => [
-      k,
-      { baseValue: v.value, baseSuper: v.super },
-    ]),
+    Object.keys(c.characteristics).map((k) => {
+      const v = suitStat(c, k as keyof CharacterDocument['characteristics']);
+      return [k, { baseValue: v.value, baseSuper: v.super }];
+    }),
   ) as Characteristics;
 }
-/** Characteristic bonus with the Super-characteristic (ruling 74: бСЛ + СверхСЛ). */
-export const bonusOf = (c: CharacterDocument, key: keyof CharacterDocument['characteristics']) =>
-  Math.floor(c.characteristics[key].value / 10) + c.characteristics[key].super;
+/** Characteristic bonus with the Super-characteristic (ruling 74: бСЛ + СверхСЛ); suit counts. */
+export const bonusOf = (c: CharacterDocument, key: keyof CharacterDocument['characteristics']) => {
+  const v = suitStat(c, key);
+  return Math.floor(v.value / 10) + v.super;
+};
 
 export function actorRuntime(b: Battle, id: ActorId): CombatActorRuntime {
   const c = combatant(b, id).character;
@@ -326,7 +330,7 @@ export function engineWeapons(b: Battle) {
     }
     const skill = (name: string, key: 'СЛ' | 'ЛВ') => {
       const s = c.skills.find((x) => x.name.toLowerCase() === name.toLowerCase());
-      return s ? c.characteristics[key].value + s.bonus : null;
+      return s ? suitStat(c, key).value + s.bonus : null;
     };
     meleeActors[id] = {
       weaponId,
@@ -335,13 +339,13 @@ export function engineWeapons(b: Battle) {
       sizeCategory: Math.max(0, c.size),
       skills: {
         athletics: {
-          baseValue: skill('Атлетика', 'СЛ') ?? c.characteristics.СЛ.value,
-          finalSuper: c.characteristics.СЛ.super,
+          baseValue: skill('Атлетика', 'СЛ') ?? suitStat(c, 'СЛ').value,
+          finalSuper: suitStat(c, 'СЛ').super,
           provenance: engineProvenance,
         },
         acrobatics: {
           baseValue: skill('Акробатика', 'ЛВ') ?? 0,
-          finalSuper: c.characteristics.ЛВ.super,
+          finalSuper: suitStat(c, 'ЛВ').super,
           provenance: engineProvenance,
         },
       },

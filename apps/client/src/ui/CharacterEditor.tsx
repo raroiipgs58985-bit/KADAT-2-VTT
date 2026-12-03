@@ -1,3 +1,4 @@
+import { suitProblem } from '../game/power-armour';
 import { canonicalTalent } from '../game/talents';
 import { useEffect, useState } from 'react';
 import {
@@ -59,7 +60,7 @@ const PERSONAL_FIELDS = [
 export function CharacterEditor(props: { onClose: () => void; notify: Notify }) {
   const [library, setLibrary] = useState<CharacterDocument[]>(() => loadLibrary());
   const [doc, setDoc] = useState<CharacterDocument>(() => library[0] ?? emptyCharacter(newId()));
-  const problems = characterProblems(doc);
+  const problems = [...characterProblems(doc), ...((p) => (p ? [p] : []))(suitProblem(doc))];
   // Characters sent by the generator («В KADAT VTT»); re-read when the tab comes back.
   const [outbox, setOutbox] = useState<GeneratorCharacter[]>(() => readGeneratorOutbox());
   useEffect(() => {

@@ -23,6 +23,7 @@ import {
 import { currentSkr, type CharacterDocument } from './character';
 import { characterFromProfile } from './character-file';
 import { underbarrelLauncher, weaponById, withAmmo, workshop } from './arsenal';
+import { powerSuit, servoManipulator } from './power-armour';
 import {
   powerModes,
   type CombatEffect,
@@ -125,6 +126,24 @@ export function battleWeapons(b: Battle, owner?: ActorId): BattleWeapon[] {
       ];
     }),
   );
+  // «Серво-усилитель» of a worn suit (ruling 207): the manipulator as a weapon of its own.
+  for (const id of actorIds(b)) {
+    const suit = powerSuit(combatant(b, id).character);
+    const arm = suit ? servoManipulator(suit) : null;
+    if (arm)
+      all.push({
+        id: `${id}:servo`,
+        owner: id,
+        name: arm.name,
+        arsenal: arm,
+        capacity: null,
+        sling: false,
+        count: 1,
+        spares: null,
+        combat: [],
+        powerModes: [],
+      });
+  }
   return owner === undefined ? all : all.filter((w) => w.owner === owner);
 }
 export const weaponOf = (b: Battle, id: WeaponId) =>
