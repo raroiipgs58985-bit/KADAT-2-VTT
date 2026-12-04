@@ -35,7 +35,7 @@ export interface PowerModeTable {
   readonly baseModes: readonly string[] | null;
   /** What the canon leaves open or what the calculation does not follow yet, with rows. */
   readonly gaps: readonly string[];
-  /** Notes on the calculation, with rows (e.g. the constant part of «Маг-ускорение»). */
+  /** Values of the item's own profile that override the general rule, with rows. */
   readonly notes: readonly string[];
   /** «Маг-ускорение» power (author's ruling); null — not this module. */
   readonly mag: MagPower | null;
@@ -46,14 +46,18 @@ const rofText = (w: ArsenalWeapon) =>
   w.rof ? `${dash(w.rof.single)}/${dash(w.rof.short)}/${dash(w.rof.long)}` : '—';
 const fmt = (n: number) => String(Math.round(n * 1000) / 1000).replace('.', ',');
 
+/** Profile values that override the general rule for this item (resolved, shown as a note). */
+function notesFor(w: ArsenalWeapon): string[] {
+  const raw = w.properties.find((p) => /^РМП?\s*\(Макс:/.test(p.raw))?.raw;
+  return raw
+    ? [
+        `Профиль предмета (${w.sheet}, строка ${w.source.row}): «${raw}» — важнее общего правила (решение автора): р/о максимального режима взят из профиля, остальное — по общему РМП (Свойства оружия, строка 71).`,
+      ]
+    : [];
+}
 /** Gaps of the canon for a weapon, by the rows of the source (shown, never filled in). */
 function gapsFor(w: ArsenalWeapon, pattern: string | null): string[] {
   const out: string[] = [];
-  const raw = w.properties.find((p) => /^РМП\s*\(/.test(p.raw))?.raw;
-  if (raw)
-    out.push(
-      `Профиль (${w.sheet}, строка ${w.source.row}): «${raw}». Расчёт VTT берёт р/о максимального режима из общего РМП (строка 71); особое значение профиля пока не учтено — ждёт решения.`,
-    );
   if (w.sheet === 'Лаз' && /хот-?шот/i.test(w.name))
     out.push(
       `Хот-шот (Лаз, строка ${w.source.row}): отдельной ячейки нет (решение автора). Возможны силовой ранец («Силовой блок», Лаз, строка 59: 250 зарядов для хот-шота), малый силовой ранец (строка 58: «30 зарядов для хэл оружия») или стандартная батарея (строка 56). Какой источник у какого паттерна, не подтверждено; таблица его не назначает. Расход — множитель к «Заряду» профиля.`,
@@ -124,7 +128,7 @@ export function powerModeTable(
   if (rows.some((r) => r.traits.length)) columns.push('traits');
 
   const sources: string[] = [];
-  const notes: string[] = [];
+  const notes = notesFor(base);
   const mag = mods.includes('Маг-ускорение');
   if (mag) {
     const row = attachmentRow(dataset, 'Маг-ускорение', base);

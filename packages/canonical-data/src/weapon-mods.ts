@@ -1343,6 +1343,26 @@ const MAG_HEAVY: readonly PowerMode[] = [
     ammo: 1,
   },
 ];
+/**
+ * The item's own profile overrides the general rule for this item (author, 2026-12-04): a
+ * parameter of the property itself, «РМП (Макс: 1/2/-)» (Плазма, row 15 — «Плазменный
+ * инжектор»), replaces the rate of fire of the maximal mode of the general РМП (row 71).
+ * Only the rate of fire is written in such a parameter; everything else stays general.
+ */
+function withProfileModes(w: ArsenalWeapon, modes: readonly PowerMode[]): readonly PowerMode[] {
+  const param = w.properties.find(
+    (p) => p.property === 'Регулировка мощности плазмы' || p.property === 'Регулировка мощности',
+  )?.param;
+  const m = param?.match(/^Макс:\s*(\d+|-)\/(\d+|-)\/(\d+|-)$/);
+  if (!m) return modes;
+  const n = (v: string) => (v === '-' ? null : Number(v));
+  const rof = { op: 'rof', single: n(m[1]!), short: n(m[2]!), long: n(m[3]!) } as const;
+  return modes.map((mode) =>
+    mode.name === 'Максимальный'
+      ? { ...mode, ops: [rof, ...mode.ops.filter((o) => o.op !== 'rof')] }
+      : mode,
+  );
+}
 /** The power modes of a weapon (with its attachments); empty — no modes. */
 export function powerModes(
   w: ArsenalWeapon,
@@ -1358,8 +1378,9 @@ export function powerModes(
       : w.properties.some((p) => p.property === 'Регулировка мощности')
         ? RM
         : [];
+  const own = mods.includes('Маг-ускорение') ? base : withProfileModes(w, base);
   const rule = pattern ? PATTERN_RULES[pattern] : undefined;
-  return base.length && rule?.modes ? rule.modes(base) : base;
+  return own.length && rule?.modes ? rule.modes(own) : own;
 }
 /** The weapon in a power mode. */
 export function applyPowerMode(

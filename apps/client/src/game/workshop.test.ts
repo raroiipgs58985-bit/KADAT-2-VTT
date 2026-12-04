@@ -14,6 +14,7 @@ import {
   weaponInHand,
 } from './engine';
 import { fixedDice } from './dice';
+import { fireModes } from './combatants';
 import {
   attachmentsFor,
   buildWeapon,
@@ -111,6 +112,40 @@ describe('weapon workshop (ruling 194)', () => {
     expect(max.penetration).toBe(3);
     attack(b, { ...shot, power: 'Максимальный' }, { roll: (s: number) => (s === 100 ? 50 : 1) });
     expect(weaponState(b, 's:0').rounds).toBe(56);
+  });
+  it('the item profile wins (Плазма, строка 15): injector max р/о 1/2/- in battle; others intact', () => {
+    const rof = (name: string, power: string, pattern?: string) => {
+      const w = matchWeaponByName(name)!;
+      const b = createBattle([
+        {
+          character: {
+            ...emptyCharacter('s', 'Стрелок'),
+            weapons: [{ name: w.name, ref: w.id, ...(pattern ? { pattern } : {}) }],
+          },
+          side: 'a',
+          at: { x: 5.5, y: 10.5 },
+          id: 's',
+        },
+        { character: emptyCharacter('t', 'Цель'), side: 'b', at: { x: 25.5, y: 10.5 }, id: 't' },
+      ]);
+      const p = poweredWeapon(b, 's:0', power)!;
+      return { rof: p.rof, modes: fireModes(p).map((m) => m.mode) };
+    };
+    const inj = rof('Плазменный инжектор', 'Максимальный');
+    expect(inj.rof).toEqual({ single: 1, short: 2, long: null });
+    expect(inj.modes).toEqual(['single', 'short-burst']);
+    expect(rof('Плазменный инжектор', 'Стандартный').rof).toEqual({
+      single: 1,
+      short: 3,
+      long: null,
+    });
+    expect(rof('Плазменный инжектор', 'Минимальный').rof).toEqual({ single: 1, short: 3, long: 5 });
+    expect(rof('Плазмоган', 'Максимальный').rof).toEqual({ single: 1, short: null, long: null });
+    expect(rof('Плазмоган', 'Максимальный', 'Плазма:Кловис').rof).toEqual({
+      single: 1,
+      short: 3,
+      long: null,
+    });
   });
   it('«Маг-ускорение» row 19 in battle: Штатный 1/2/5 +5, Перегрузка 1/-/- +7; row 18 Мин–Макс', () => {
     const heavy = scene(['Маг-ускорение'], 'Тяжелый стаббер');

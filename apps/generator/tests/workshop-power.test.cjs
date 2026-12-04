@@ -69,12 +69,20 @@ const { loadApp } = require("./helpers.cjs");
   await open("Плазма:Плазмоган");
   assert.match(rows()[0].join(" "), /×1\/3/);
 
-  // Плазменный инжектор: «РМП (Макс: 1/2/-)» of the profile (Плазма, строка 15) is listed.
+  // Плазменный инжектор: the item profile (Плазма, строка 15) wins — max р/о 1/2/-.
   await open("Плазма:Плазменный инжектор");
+  assert.match(rows()[2].join(" "), /^Максимальный.*1\/2\/-/);
   assert.match(
-    power().querySelector(".ws-power-gaps").textContent,
-    /Плазма, строка 15.*РМП \(Макс: 1\/2\/-\)/,
+    power().querySelector(".ws-power-note").textContent,
+    /Плазма, строка 15.*важнее общего правила/,
   );
+  assert.doesNotMatch(
+    power().querySelector(".ws-power-gaps")?.textContent ?? "",
+    /РМП \(Макс/,
+  );
+  await open("Плазма:Плазмоган");
+  assert.match(rows()[2].join(" "), /^Максимальный.*1\/-\/-/);
+  assert.equal(power().querySelector(".ws-power-note"), null);
 
   // «Маг-ускорение» (Дополнения к оружию, строки 18–19): before / installed / removed.
   const mag = 'input[data-ws-mod="Маг-ускорение"]';

@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { ArsenalDataset } from '../src/arsenal.js';
 import { powerModeTable } from '../src/power-mode-table.js';
-import { attachmentRow, attachmentsFor, buildWeapon } from '../src/weapon-mods.js';
+import {
+  applyPowerMode,
+  attachmentRow,
+  attachmentsFor,
+  buildWeapon,
+  powerModes,
+} from '../src/weapon-mods.js';
 
 const arsenal = JSON.parse(
   readFileSync(new URL('../dataset/arsenal.json', import.meta.url), 'utf8'),
@@ -80,10 +86,6 @@ describe('РМП (строка 71) and the plasma patterns', () => {
 });
 
 describe('Gaps are listed, not filled in', () => {
-  it('Плазменный инжектор: «РМП (Макс: 1/2/-)» of the profile is reported', () => {
-    const t = table('Плазма:Плазменный инжектор')!;
-    expect(t.gaps.join(' ')).toMatch(/Плазма, строка 15.*РМП \(Макс: 1\/2\/-\)/);
-  });
   it('hot-shot: no own cell; three possible sources named with rows, none assigned', () => {
     const t = table('Лаз:Хот-шот лазган')!;
     const g = t.gaps.join(' ');
@@ -109,6 +111,40 @@ describe('Reference row', () => {
   });
   it('a weapon with a plain mode has no reference row', () => {
     expect(table('Лаз:Лазган')!.reference).toBeNull();
+  });
+});
+
+describe('The item profile wins over the general rule (Плазма, строка 15)', () => {
+  it('Плазменный инжектор: max р/о 1/2/- from the profile; other modes and values general', () => {
+    const t = table('Плазма:Плазменный инжектор')!;
+    expect(col(t, 'rof')).toEqual(['1/3/5', '1/3/-', '1/2/-']);
+    expect(t.rows.map((r) => [r.name, r.ammo])).toEqual([
+      ['Минимальный', 1 / 3],
+      ['Стандартный', 1],
+      ['Максимальный', 3],
+    ]);
+    expect(t.gaps.join(' ')).not.toMatch(/РМП \(Макс/);
+    expect(t.notes.join(' ')).toMatch(
+      /Плазма, строка 15.*РМП \(Макс: 1\/2\/-\).*важнее общего правила/,
+    );
+  });
+  it('the same value reaches combat: powerModes → applyPowerMode', () => {
+    const inj = weapon('Плазма:Плазменный инжектор');
+    const max = powerModes(inj).find((m) => m.name === 'Максимальный')!;
+    expect(applyPowerMode(arsenal, inj, max).rof).toEqual({ single: 1, short: 2, long: null });
+  });
+  it('the plain plasma gun and «Кловис» are unchanged; no other weapon has such a parameter', () => {
+    expect(col(table('Плазма:Плазмоган')!, 'rof')).toEqual(['1/3/5', '1/2/-', '1/-/-']);
+    expect(col(table('Плазма:Плазмоган', 'Плазма:Кловис')!, 'rof')).toEqual([
+      '1/3/5',
+      '1/3/5',
+      '1/3/-',
+    ]);
+    expect(table('Плазма:Плазмоган')!.notes).toEqual([]);
+    const own = arsenal.weapons.filter((w) =>
+      w.properties.some((p) => /^Регулировка мощности/.test(p.property ?? '') && p.param),
+    );
+    expect(own.map((w) => w.id)).toEqual(['Плазма:Плазменный инжектор']);
   });
 });
 
