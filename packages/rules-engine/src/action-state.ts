@@ -6,7 +6,13 @@ import type {
   CombatSession,
   ResolutionContext,
 } from '@kadat/contracts';
-import { startTurn, endTurn, startNextRound, validateSession } from './combat.js';
+import {
+  startTurn,
+  endTurn,
+  startNextRound,
+  validateSession,
+  type StartTurnOptions,
+} from './combat.js';
 import { sessionLog } from './log.js';
 import { integer, uniqueIds } from './validation.js';
 import { refreshMeleeTurn } from './melee-state.js';
@@ -61,6 +67,8 @@ export function clearTransient(
     fatigue: actor.fatigue,
     posture: actor.posture,
     effects: actor.effects,
+    // Talents are part of the character, never a transient of the turn.
+    ...(actor.talents ? { talents: actor.talents } : {}),
     ...(actor.aim && !keys.includes('aim') ? { aim: actor.aim } : {}),
     ...(actor.wait && !keys.includes('wait') ? { wait: actor.wait } : {}),
     ...(actor.overwatch && !keys.includes('overwatch') ? { overwatch: actor.overwatch } : {}),
@@ -78,12 +86,15 @@ export function emptyActionContext(actor: ActorReference): ResolutionContext {
   return { actor, tags: [], effects: [], modifiers: [], overrides: [] };
 }
 
-export function beginActionTurn(state: CombatActionState): {
+export function beginActionTurn(
+  state: CombatActionState,
+  options: StartTurnOptions = {},
+): {
   readonly state: CombatActionState;
   readonly logs: readonly CombatLogEntry[];
 } {
   validateActionState(state);
-  const started = startTurn(state.session);
+  const started = startTurn(state.session, options);
   const actorId = started.result.activeActor?.actorId;
   if (!actorId) throw new Error('Missing active actor');
   const actor = state.actors[actorId];

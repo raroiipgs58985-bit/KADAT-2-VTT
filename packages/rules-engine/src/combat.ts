@@ -73,19 +73,56 @@ function initiative(
   source: DiceSource,
 ): readonly InitiativeEntry[] {
   validateParticipants(participants);
-  // Equal totals preserve caller order. No unapproved gameplay tie-break is introduced.
-  return participants
+  const rolled: InitiativeEntry[] = participants
     .map((participant) => {
-      const roll = rollDie(10, source);
+      const count = participant.initiativeRolls ?? 1;
+      if (!Number.isInteger(count) || count < 1) throw new Error('Invalid initiative rolls');
+      const rolls = Array.from({ length: count }, () => rollDie(10, source));
+      const best = rolls.reduce((a, r) => (r.value > a.value ? r : a));
+      const roll = best;
+      const discarded = rolls.filter((r) => r !== best);
       return {
         actor: { ...participant.actor },
         agilityBonus: participant.agilityBonus,
         reactions: { ...participant.reactions },
+        ...(count > 1 ? { initiativeRolls: count, discardedRolls: discarded } : {}),
         roll,
         initiative: roll.value + participant.agilityBonus,
       };
     })
     .sort((a, b) => b.initiative - a.initiative);
+  return breakTies(rolled, source);
+}
+
+/**
+ * Equal initiative: the tied participants reroll 1к10 among themselves, higher goes first;
+ * rerolls repeat for those still tied (author ruling 23). Without ties no die is consumed.
+ */
+function breakTies(entries: InitiativeEntry[], source: DiceSource): InitiativeEntry[] {
+  const out: InitiativeEntry[] = [];
+  for (let i = 0; i < entries.length;) {
+    let j = i + 1;
+    while (j < entries.length && entries[j]!.initiative === entries[i]!.initiative) j++;
+    out.push(...(j - i > 1 ? orderTied(entries.slice(i, j), source) : [entries[i]!]));
+    i = j;
+  }
+  return out;
+}
+function orderTied(group: InitiativeEntry[], source: DiceSource): InitiativeEntry[] {
+  const rolled = group.map((entry) => {
+    const roll = rollDie(10, source);
+    return { entry: { ...entry, tieRolls: [...(entry.tieRolls ?? []), roll] }, value: roll.value };
+  });
+  rolled.sort((a, b) => b.value - a.value);
+  const out: InitiativeEntry[] = [];
+  for (let i = 0; i < rolled.length;) {
+    let j = i + 1;
+    while (j < rolled.length && rolled[j]!.value === rolled[i]!.value) j++;
+    const same = rolled.slice(i, j).map((r) => r.entry);
+    out.push(...(same.length > 1 ? orderTied(same, source) : same));
+    i = j;
+  }
+  return out;
 }
 
 export function createCombatSession(
@@ -120,14 +157,34 @@ export function createCombatSession(
   };
 }
 
-export function startTurn(session: CombatSession): LoggedResult<CombatSession> {
+export interface StartTurnOptions {
+  /**
+   * Restore the actor's shared Reaction pool (author, 2026-12-04, ruling 211). `false` only to
+   * repeat a record made before that ruling, where the pool was never restored.
+   */
+  readonly restoreReactions?: boolean;
+}
+
+export function startTurn(
+  session: CombatSession,
+  options: StartTurnOptions = {},
+): LoggedResult<CombatSession> {
   validateSession(session);
   if (session.phase !== 'ready' && session.phase !== 'between-turns')
     throw new Error('Cannot start a turn in this phase');
-  const entry = session.initiativeOrder[session.cursor];
-  if (!entry) throw new Error('Missing initiative entry');
+  const before = session.initiativeOrder[session.cursor];
+  if (!before) throw new Error('Missing initiative entry');
+  // The shared Reaction pool is restored at the start of the actor's own turn, not for everyone
+  // at the start of the round (author, 2026-12-04). Only here: one turn start, one restore.
+  const reactions =
+    options.restoreReactions === false
+      ? { ...before.reactions }
+      : { capacity: before.reactions.capacity, remaining: before.reactions.capacity };
+  const entry = { ...before, reactions };
+  const restored = before.reactions.remaining !== reactions.remaining;
   const result: CombatSession = {
     ...session,
+    initiativeOrder: session.initiativeOrder.map((e, i) => (i === session.cursor ? entry : e)),
     phase: 'turn-active',
     activeActor: entry.actor,
     turnsStarted: session.turnsStarted + 1,
@@ -135,7 +192,7 @@ export function startTurn(session: CombatSession): LoggedResult<CombatSession> {
       actor: entry.actor,
       turnNumber: session.turnsStarted + 1,
       od: 2,
-      reactions: { ...entry.reactions },
+      reactions: { ...reactions },
       flags: [],
     },
   };
@@ -143,6 +200,17 @@ export function startTurn(session: CombatSession): LoggedResult<CombatSession> {
     result,
     log: sessionLog('turn-start', result, {
       mutations: [
+        ...(restored
+          ? [
+              {
+                type: 'reaction-restore',
+                actor: entry.actor,
+                path: `session.initiativeOrder.${entry.actor.actorId}.reactions`,
+                before: before.reactions,
+                after: reactions,
+              },
+            ]
+          : []),
         { type: 'turn-start', actor: entry.actor, path: 'turn', before: null, after: result.turn },
       ],
     }),
