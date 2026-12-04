@@ -39,6 +39,11 @@ const KEYS = [
   'traits',
   'notes',
 ] as const;
+/**
+ * Optional fields, written only when set: older files (without them) keep the same bytes and
+ * still open. The force field and its pattern (rulings 204–205) were lost on save before.
+ */
+const OPTIONAL_KEYS = ['inventory', 'forceField', 'forceFieldPattern'] as const;
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 function exactKeys(v: Record<string, unknown>, keys: readonly string[], where: string) {
@@ -53,9 +58,12 @@ export function serializeCharacter(c: CharacterDocument): string {
   const problems = characterProblems(c);
   if (problems.length) throw new CharacterFileError(`Персонаж не сохранён: ${problems.join('; ')}`);
   // The inventory is written only when there is one: older characters keep the same bytes.
+  // The same for the force field and its pattern.
   const character = Object.fromEntries([
     ...KEYS.map((k) => [k, c[k]]),
     ...(c.inventory?.length ? [['inventory', c.inventory]] : []),
+    ...(c.forceField !== undefined ? [['forceField', c.forceField]] : []),
+    ...(c.forceFieldPattern !== undefined ? [['forceFieldPattern', c.forceFieldPattern]] : []),
   ]);
   return `${JSON.stringify(
     { documentType: CHARACTER_FILE_TYPE, schemaVersion: CHARACTER_SCHEMA_VERSION, character },
@@ -109,8 +117,9 @@ export function parseCharacterFile(text: string): CharacterDocument {
           // Faction tags came later (ruling 135): older files have none.
           ...('factions' in raw ? {} : { factions: [] }),
         };
-  // Optional since the starting kit (2026-12): a file without it has an empty inventory.
-  exactKeys(c, 'inventory' in c ? [...KEYS, 'inventory'] : KEYS, 'персонаже');
+  // Optional since the starting kit (2026-12): a file without it has an empty inventory. The
+  // force field and its pattern are optional too: a file without them has none.
+  exactKeys(c, [...KEYS, ...OPTIONAL_KEYS.filter((k) => k in c)], 'персонаже');
   const doc = c as unknown as CharacterDocument;
   const problems = characterProblems(doc);
   if (problems.length) throw new CharacterFileError(`Персонаж повреждён: ${problems.join('; ')}`);
