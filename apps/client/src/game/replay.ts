@@ -174,6 +174,11 @@ export interface Replay {
   baseline: string;
   /** v0.6: participants at the start (characters as they were). */
   participants?: InitialParticipant[];
+  /**
+   * Ruling 211 (2026-12-04): reactions are restored at the start of the own turn. Absent in
+   * replays saved before it: they repeat with the pool never restored, as they were recorded.
+   */
+  reactionRule?: 'own-turn';
   rulings: typeof rulings;
   steps: Step[];
   log: Battle['log'];
@@ -362,6 +367,7 @@ export function exportReplay(b: Battle): Replay {
     snapshots: b.snapshots,
     baseline: BASELINE,
     participants: (b.log[0]?.detail as { participants?: InitialParticipant[] }).participants ?? [],
+    ...(b.reactionRule === 'own-turn' ? { reactionRule: 'own-turn' as const } : {}),
     rulings,
     steps,
     log: b.log,
@@ -385,7 +391,11 @@ export function importReplay(value: unknown): Battle {
   for (const key of Object.keys(rulings) as (keyof typeof rulings)[])
     if (r.rulings?.[key] !== rulings[key])
       throw new Error('Решения автора в replay отличаются от текущих; автоматической миграции нет');
+  if (r.reactionRule !== undefined && r.reactionRule !== 'own-turn')
+    throw new Error('Неизвестное правило реакций в replay');
   const b = createBattle(r.participants);
+  // A replay saved before ruling 211 keeps its original reactions (never restored).
+  if (r.reactionRule !== 'own-turn') delete b.reactionRule;
   const dice = (rolls: DiceRoll[]) => {
     if (!Array.isArray(rolls) || rolls.length > 1000)
       throw new Error('Неверная последовательность');

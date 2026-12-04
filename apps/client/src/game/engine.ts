@@ -576,7 +576,10 @@ function sync(b: Battle, state: EngineState) {
 }
 function begin(state: EngineState, rng: DiceSource, logs: unknown[], b?: Battle) {
   if (state.wounds.combat.session.phase === 'turn-active') return;
-  const started = beginActionTurn(state.wounds.combat);
+  // Ruling 211: the pool comes back at the own turn; a replay saved before it keeps its record.
+  const started = beginActionTurn(state.wounds.combat, {
+    restoreReactions: !b || b.reactionRule === 'own-turn',
+  });
   logs.push(...started.logs);
   state.wounds = { ...state.wounds, combat: started.state };
   const id = started.state.session.activeActor!.actorId;

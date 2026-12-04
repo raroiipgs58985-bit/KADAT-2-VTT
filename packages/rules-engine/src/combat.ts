@@ -157,14 +157,34 @@ export function createCombatSession(
   };
 }
 
-export function startTurn(session: CombatSession): LoggedResult<CombatSession> {
+export interface StartTurnOptions {
+  /**
+   * Restore the actor's shared Reaction pool (author, 2026-12-04, ruling 211). `false` only to
+   * repeat a record made before that ruling, where the pool was never restored.
+   */
+  readonly restoreReactions?: boolean;
+}
+
+export function startTurn(
+  session: CombatSession,
+  options: StartTurnOptions = {},
+): LoggedResult<CombatSession> {
   validateSession(session);
   if (session.phase !== 'ready' && session.phase !== 'between-turns')
     throw new Error('Cannot start a turn in this phase');
-  const entry = session.initiativeOrder[session.cursor];
-  if (!entry) throw new Error('Missing initiative entry');
+  const before = session.initiativeOrder[session.cursor];
+  if (!before) throw new Error('Missing initiative entry');
+  // The shared Reaction pool is restored at the start of the actor's own turn, not for everyone
+  // at the start of the round (author, 2026-12-04). Only here: one turn start, one restore.
+  const reactions =
+    options.restoreReactions === false
+      ? { ...before.reactions }
+      : { capacity: before.reactions.capacity, remaining: before.reactions.capacity };
+  const entry = { ...before, reactions };
+  const restored = before.reactions.remaining !== reactions.remaining;
   const result: CombatSession = {
     ...session,
+    initiativeOrder: session.initiativeOrder.map((e, i) => (i === session.cursor ? entry : e)),
     phase: 'turn-active',
     activeActor: entry.actor,
     turnsStarted: session.turnsStarted + 1,
@@ -172,7 +192,7 @@ export function startTurn(session: CombatSession): LoggedResult<CombatSession> {
       actor: entry.actor,
       turnNumber: session.turnsStarted + 1,
       od: 2,
-      reactions: { ...entry.reactions },
+      reactions: { ...reactions },
       flags: [],
     },
   };
@@ -180,6 +200,17 @@ export function startTurn(session: CombatSession): LoggedResult<CombatSession> {
     result,
     log: sessionLog('turn-start', result, {
       mutations: [
+        ...(restored
+          ? [
+              {
+                type: 'reaction-restore',
+                actor: entry.actor,
+                path: `session.initiativeOrder.${entry.actor.actorId}.reactions`,
+                before: before.reactions,
+                after: reactions,
+              },
+            ]
+          : []),
         { type: 'turn-start', actor: entry.actor, path: 'turn', before: null, after: result.turn },
       ],
     }),

@@ -10,6 +10,7 @@ export {
   startNextRound,
   rebuildInitiative,
 } from './combat.js';
+export type { StartTurnOptions } from './combat.js';
 export { applyStunned, remainingRounds, expireConditions, isRestricted } from './conditions.js';
 export {
   createActionState,

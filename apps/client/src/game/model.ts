@@ -215,6 +215,12 @@ export interface Battle {
   sceneRevision: number;
   /** Geometry of every applied map, layers shared (see snapshots.ts); replays reference it. */
   snapshots: SnapshotStore;
+  /**
+   * Reaction pool rule (ruling 211): 'own-turn' — restored at the start of the actor's own
+   * turn. Absent only in a battle repeated from a replay saved before that ruling, which keeps
+   * its original behaviour (the pool was never restored).
+   */
+  reactionRule?: 'own-turn';
   hp: Record<ActorId, number>;
   ammo: Record<WeaponId, number | null>;
   /** Weapons knocked out of the hand lying on the map (ruling 108), centre in metres. */
@@ -304,6 +310,7 @@ export function createBattle(
     locks: {},
     sceneRevision: 0,
     snapshots: emptySnapshotStore(),
+    reactionRule: 'own-turn',
     hp,
     ammo: {},
     log: [],
