@@ -3,6 +3,7 @@ import {
   MOUNT_POINTS,
   type MountPoint,
 } from '../../../../packages/canonical-data/src/weapon-mounts';
+import { MAG, MAG_SOURCE_IDS } from '../../../../packages/canonical-data/src/mag-power';
 import {
   CHARACTERISTICS,
   CHARACTER_LIMITS,
@@ -54,6 +55,7 @@ export interface GeneratorCharacter {
     readonly quality?: string;
     readonly underbarrel?: string;
     readonly cartridge?: string;
+    readonly magSource?: string;
   }[];
   /** Starting kit of the race (generator, 2026-12): named items beyond the picks, the picks. */
   readonly startingKit?: GeneratorStartingKit;
@@ -144,6 +146,7 @@ export function characterFromGenerator(g: GeneratorCharacter, id: string): Chara
     quality?: 'Низкое' | 'Обычное' | 'Хорошее' | 'Лучшее';
     underbarrel?: string;
     cartridge?: string;
+    magSource?: string;
   }[] = [];
   const armourItems: { name: string; ref: string | null }[] = [];
   const unmatched: string[] = [];
@@ -178,6 +181,13 @@ export function characterFromGenerator(g: GeneratorCharacter, id: string): Chara
     const pattern = typeof w?.pattern === 'string' ? w.pattern : undefined;
     const quality = (['Низкое', 'Хорошее', 'Лучшее'] as const).find((q) => q === w?.quality);
     const cartridge = typeof w?.cartridge === 'string' ? w.cartridge : undefined;
+    // «Маг-ускорение» source (author): only a listed source and only with the module.
+    const magSource =
+      typeof w?.magSource === 'string' &&
+      (MAG_SOURCE_IDS as readonly string[]).includes(w.magSource) &&
+      mods.includes(MAG)
+        ? w.magSource
+        : undefined;
     const underbarrel =
       typeof w?.underbarrel === 'string' && underbarrelLauncher(w.underbarrel)
         ? w.underbarrel
@@ -199,6 +209,7 @@ export function characterFromGenerator(g: GeneratorCharacter, id: string): Chara
         ...(quality ? { quality } : {}),
         ...(underbarrel ? { underbarrel } : {}),
         ...(cartridge ? { cartridge } : {}),
+        ...(magSource ? { magSource } : {}),
       });
     } catch (e) {
       unmatched.push(`${String(w?.name ?? '?')} (мастерская: ${(e as Error).message})`);

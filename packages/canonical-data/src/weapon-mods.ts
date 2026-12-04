@@ -1204,11 +1204,30 @@ export function attachmentsFor(
   w: ArsenalWeapon,
 ): ArsenalAttachment[] {
   const seen = new Set<string>();
-  return dataset.attachments.filter((a) => {
-    if (seen.has(a.name) || !attachmentRule(a).fits(w)) return false;
+  const out: ArsenalAttachment[] = [];
+  for (const a of dataset.attachments) {
+    if (seen.has(a.name) || !attachmentRule(a).fits(w)) continue;
     seen.add(a.name);
-    return true;
-  });
+    out.push(attachmentRow(dataset, a.name, w) ?? a);
+  }
+  return out;
+}
+
+/**
+ * The row of an attachment for this weapon. A name may have several rows by weapon class
+ * («Маг-ускорение»: «Дополнения к оружию» row 18 «П/ОС огнестрельное и болт оружие», row 19
+ * «ТО/СТ» — another rarity, mass and effect): the row whose «Тип оружия» names the weapon's
+ * class; otherwise the first row of the name (as before).
+ */
+export function attachmentRow(
+  dataset: Pick<ArsenalDataset, 'attachments'>,
+  name: string,
+  w: ArsenalWeapon,
+): ArsenalAttachment | undefined {
+  const rows = dataset.attachments.filter((a) => a.name === name);
+  if (rows.length < 2) return rows[0];
+  const classes = (a: ArsenalAttachment) => (a.weaponType ?? '').split(/[\s/,()]+/);
+  return rows.find((a) => classes(a).includes(w.weaponClass)) ?? rows[0];
 }
 
 /**

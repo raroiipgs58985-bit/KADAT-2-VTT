@@ -144,6 +144,7 @@ import {
 } from './combatants';
 import type { ArsenalWeapon } from '../../../../packages/canonical-data/src/arsenal';
 import { applyPowerMode } from '../../../../packages/canonical-data/src/weapon-mods';
+import { MAG, MAG_OFF } from '../../../../packages/canonical-data/src/mag-power';
 import {
   arsenal,
   isBow,
@@ -216,8 +217,11 @@ export interface EngineState {
   pendingFall?: { actor: ActorId; commandId: string; zone: string };
   /** The own turn was ended by an action (overwatch); «Передать ход» starts the next one. */
   turnEnded?: boolean;
-  /** Overwatch triggers chosen by each watcher when declaring (ruling 177). */
-  watch?: Record<string, { triggers: WatchTrigger[] }>;
+  /**
+   * Overwatch triggers chosen by each watcher when declaring (ruling 177); `power` — the
+   * «Маг-ускорение» mode (or «Выкл.») chosen for the shot (author, 2026-12-04, ruling 210).
+   */
+  watch?: Record<string, { triggers: WatchTrigger[]; power?: string }>;
   /**
    * An overwatch shot owed before the enemy's action goes on (rulings 177–178): the mover stops
    * at the sector entry point (`at`) and may continue to `to` afterwards; an attacker re-issues
@@ -283,6 +287,11 @@ export interface EngineState {
   fieldAttack?: Record<string, { cancelled: boolean }>;
   /** Weapons worn by a «Бласт-модуль» shot (ruling 203). */
   blastWorn?: Record<WeaponId, true>;
+  /**
+   * Charge left in the source of a «Маг-ускорение» (author, 2026-12-04), by weapon; absent —
+   * full (the source's capacity).
+   */
+  magCharge?: Record<WeaponId, number>;
   /** Charges of «Аварийные клапаны» spent this fight, by weapon (ruling 197). */
   ventsUsed?: Record<WeaponId, number>;
   /** Folded stocks («Складной приклад», ruling 197). */
@@ -3933,6 +3942,22 @@ function resolveAttack(
   combatant(b, command.actor);
   combatant(b, command.target);
   if (command.actor === command.target && !command.at) throw new Error('Неверные участники атаки');
+  // The overwatch shot fires exactly what was chosen when declaring (ruling 210 for
+  // «Маг-ускорение»): the stored fire mode and power; nothing is substituted. Without a stored
+  // power (no module, older replays) the shot goes as before.
+  const watchPower = command.overwatch ? state.watch?.[command.actor]?.power : undefined;
+  if (watchPower !== undefined) {
+    const ov = state.wounds.combat.actors[command.actor]?.overwatch;
+    if (ov) {
+      if (command.weapon !== ov.weaponId)
+        throw new Error('Выстрел из дозора — только оружием, выбранным для дозора');
+      if (command.mode !== undefined && command.mode !== ov.mode)
+        throw new Error(`В дозоре выбран режим огня «${FIRE_MODE_NAME[ov.mode]}»`);
+      if (command.power !== undefined && command.power !== watchPower)
+        throw new Error(`В дозоре выбран режим мощности «${watchPower}»`);
+      command = { ...command, mode: ov.mode, power: watchPower };
+    }
+  }
   const selected = attackWeapon(b, command.weapon);
   // Bare hands (rulings 138–139): the hands become the melee weapon of this blow.
   const fistsRestore = isFists(command.weapon) ? prepareFists(b, state, command.actor) : null;
@@ -3950,13 +3975,30 @@ function resolveAttack(
       : null;
   // Power modes (ruling 197): the mode's profile for this attack; the base one when none chosen
   // (an accelerator has no base — its first mode).
+  // «Маг-ускорение» (author, 2026-12-04): «Выкл.» — the build without the module and no
+  // charges; a mode needs its own source with charge. Without a choice: the first mode when the
+  // source has a shot, else «Выкл.».
+  const mag = plain ? undefined : selected.mag;
+  if (command.power === MAG_OFF && !mag) throw new Error(`Нет режима мощности «${MAG_OFF}»`);
+  const magLeft = mag ? magChargeLeft(state, command.weapon, mag) : 0;
+  const magOff = !!mag && (command.power === MAG_OFF || (!command.power && magLeft < mag.cost));
   const modes = selected.powerModes;
-  const powerMode = command.power
-    ? modes.find((m) => m.name === command.power)
-    : (modes.find((m) => !m.ops.length) ?? modes[0]);
-  if (command.power && !powerMode) throw new Error(`Нет режима мощности «${command.power}»`);
-  const moded =
-    !plain && powerMode?.ops.length ? applyPowerMode(arsenal, selected.arsenal!, powerMode) : null;
+  const powerMode = magOff
+    ? undefined
+    : command.power
+      ? modes.find((m) => m.name === command.power)
+      : (modes.find((m) => !m.ops.length) ?? modes[0]);
+  if (command.power && !magOff && !powerMode)
+    throw new Error(`Нет режима мощности «${command.power}»`);
+  if (mag && !magOff) {
+    const why = magProblem(mag, magLeft, 1);
+    if (why) throw new Error(`${selected.name}: ${why}`);
+  }
+  const moded = magOff
+    ? mag!.off
+    : !plain && powerMode?.ops.length
+      ? applyPowerMode(arsenal, selected.arsenal!, powerMode)
+      : null;
   // «Бласт-модуль» (ruling 203): after its shot, while it stays in — worn.
   const worn = !plain && !!state.blastWorn?.[command.weapon];
   const powered = worn
@@ -3975,7 +4017,12 @@ function resolveAttack(
   const powerRestore = powered
     ? swapRangedTemplate(state, command.weapon, command.actor, powered)
     : null;
-  if (powered) logs.push({ type: 'power-mode', weapon: selected.name, mode: powerMode!.name });
+  if (powered)
+    logs.push({
+      type: 'power-mode',
+      weapon: selected.name,
+      mode: magOff ? MAG_OFF : powerMode!.name,
+    });
   const plainRestore = plain
     ? swapMeleeTemplate(state, command.weapon, command.actor, plain)
     : null;
@@ -4796,6 +4843,11 @@ function resolveAttack(
     const rate = fireModes(arsenalWeapon).find((m) => m.mode === mode);
     if (!rate) throw new Error(`${selected.name}: нет режима «${mode}»`);
     const shots = command.calledLocation ? 1 : rate.maxShots;
+    // «Маг-ускорение»: every round of the attack needs its charges (author).
+    if (mag && !magOff) {
+      const why = magProblem(mag, magLeft, shots);
+      if (why) throw new Error(`${selected.name}: ${why}`);
+    }
     const runRanged = (defense: 'DECLINE' | 'DODGE' | 'PARRY', src: DiceSource) =>
       resolveWoundAwareAction(state.wounds, 'НС', ctx, (combat, context) => {
         const request: Parameters<typeof resolveRangedAttack>[1] = {
@@ -4872,6 +4924,16 @@ function resolveAttack(
     logs.push(resolved.projectionLog, ...resolved.resolution.logs);
     const result = resolved.resolution.result;
     if (result.malfunctionIgnored) state.jamSpared = { ...state.jamSpared, [command.weapon]: true };
+    if (mag && !magOff && result.shotsFired > 0) {
+      const left = magLeft - result.shotsFired * mag.cost;
+      state.magCharge = { ...state.magCharge, [command.weapon]: left };
+      logs.push({
+        type: 'mag-charge',
+        weapon: selected.name,
+        spent: result.shotsFired * mag.cost,
+        left,
+      });
+    }
     if (result.overheatIgnored)
       ventHits = ventCone(b, state, command, { ...info, degrees: 0 }, rng, logs);
     // Ammunition effects (ruling 203).
@@ -5482,10 +5544,46 @@ function swapMeleeTemplate(
   };
   return w.template;
 }
+/** Charge left in a «Маг-ускорение» source (author, 2026-12-04); 0 — none connected. */
+function magChargeLeft(
+  state: EngineState,
+  weaponId: WeaponId,
+  mag: NonNullable<BattleWeapon['mag']>,
+) {
+  return mag.source ? (state.magCharge?.[weaponId] ?? mag.source.capacity) : 0;
+}
+/** Why the accelerator cannot fire `shots` rounds in a mode; null — it can. */
+function magProblem(mag: NonNullable<BattleWeapon['mag']>, left: number, shots: number) {
+  if (!mag.source)
+    return `к «${MAG}» не подключён источник питания — режимы недоступны, выберите «${MAG_OFF}»`;
+  const can = Math.floor(left / mag.cost);
+  if (can >= shots) return null;
+  return can === 0
+    ? `источник «${mag.source.name}» разряжен (${left} зар., нужно ${mag.cost} на выстрел) — выберите «${MAG_OFF}»`
+    : `заряда «${mag.source.name}» хватит на ${can} выстр. (${left} зар., ${mag.cost} на выстрел), а нужно ${shots} — выберите «${MAG_OFF}» или меньше выстрелов`;
+}
+/** The state of a «Маг-ускорение» for the attack form; null — the weapon has none. */
+export function magStatus(b: Battle, weaponId: WeaponId) {
+  const w = attackWeapon(b, weaponId);
+  if (!w?.mag) return null;
+  const left = magChargeLeft(getEngine(b), weaponId, w.mag);
+  return {
+    source: w.mag.source,
+    cost: w.mag.cost,
+    left,
+    shots: Math.floor(left / w.mag.cost),
+    problem: (shots: number) => magProblem(w.mag!, left, shots),
+  };
+}
 /** The weapon's profile in a power mode (ruling 197); the base one when the mode is not set. */
 export function poweredWeapon(b: Battle, weaponId: WeaponId, power?: string): ArsenalWeapon | null {
   const w = attackWeapon(b, weaponId);
   if (!w?.arsenal) return null;
+  // «Маг-ускорение»: «Выкл.» (or no shot left without a choice) — the build without it.
+  if (w.mag) {
+    const left = magChargeLeft(getEngine(b), weaponId, w.mag);
+    if (power === MAG_OFF || (!power && left < w.mag.cost)) return w.mag.off;
+  }
   const mode = power
     ? w.powerModes.find((m) => m.name === power)
     : (w.powerModes.find((m) => !m.ops.length) ?? w.powerModes[0]);
@@ -6026,6 +6124,11 @@ export function pendingWatch(b: Battle) {
   return getEngine(b).pendingWatch ?? null;
 }
 export type WatchTrigger = 'move' | 'attack';
+const FIRE_MODE_NAME: Record<FireMode, string> = {
+  single: 'одиночный',
+  'short-burst': 'короткая очередь',
+  'full-auto': 'длинная очередь',
+};
 export const watchTriggerLabel: Record<WatchTrigger, string> = {
   move: 'Враг двигается в секторе',
   attack: 'Враг атакует из сектора',
@@ -6109,6 +6212,11 @@ export function declareOverwatch(
     mode: FireMode;
     heading: number;
     triggers: WatchTrigger[];
+    /**
+     * «Маг-ускорение» (ruling 210): its mode or «Выкл.», chosen by the player for the shot.
+     * Only for a weapon with the module; omitted — the overwatch as before (older replays).
+     */
+    power?: string;
   },
 ) {
   const state = getEngine(b);
@@ -6121,7 +6229,9 @@ export function declareOverwatch(
     if (!w || weaponProblem(w) || weaponKind(w) !== 'ranged' || isThrown(w))
       throw new Error('Дозор — только стрелковым оружием');
     if (!weaponInHandState(state, command.weapon)) throw new Error('Оружие не в руках');
-    const rate = fireModes(w).find((m) => m.mode === command.mode);
+    const plan = watchPlanFor(b, state, command.weapon, command.mode, command.power);
+    if (plan.problem) throw new Error(plan.problem);
+    const rate = plan.rate ?? fireModes(w).find((m) => m.mode === command.mode);
     if (!rate) throw new Error(`Нет режима «${command.mode}»`);
     const heading = ((command.heading % 360) + 360) % 360;
     const activated = activateOverwatch(state.wounds.combat, {
@@ -6138,7 +6248,13 @@ export function declareOverwatch(
     });
     const next = structuredClone(state);
     next.wounds = { ...next.wounds, combat: activated.state };
-    next.watch = { ...next.watch, [command.actor]: { triggers: [...command.triggers] } };
+    next.watch = {
+      ...next.watch,
+      [command.actor]: {
+        triggers: [...command.triggers],
+        ...(command.power !== undefined ? { power: command.power } : {}),
+      },
+    };
     next.committed.push(command.id);
     next.turnEnded = true;
     sync(b, next);
@@ -6153,6 +6269,60 @@ export function declareOverwatch(
     append(b, 'overwatch-rejected', { command, ...engineReason(error), committed: false });
     throw error;
   }
+}
+/**
+ * The «Маг-ускорение» part of an overwatch (ruling 210): the profile of the chosen power, its
+ * fire mode and shots (ruling 78: exactly the rate) and why it cannot fire now. Charges are only
+ * checked here, never spent: they go at the shot itself. `rate` null — no module, as before.
+ */
+function watchPlanFor(
+  b: Battle,
+  state: EngineState,
+  weaponId: WeaponId,
+  mode: FireMode,
+  power: string | undefined,
+): { rate: { mode: FireMode; maxShots: number } | null; problem: string | null } {
+  const w = weaponOf(b, weaponId);
+  if (power === undefined || !w) return { rate: null, problem: null };
+  if (!w.mag) return { rate: null, problem: `Нет режима мощности «${power}»` };
+  const off = power === MAG_OFF;
+  const mode_ = off ? null : w.powerModes.find((m) => m.name === power);
+  if (!off && !mode_) return { rate: null, problem: `Нет режима мощности «${power}»` };
+  const profile = off ? w.mag.off : applyPowerMode(arsenal, w.arsenal!, mode_!);
+  const rate = fireModes(profile).find((m) => m.mode === mode) ?? null;
+  if (!rate)
+    return {
+      rate: null,
+      problem: `«${power}»: нет режима огня «${FIRE_MODE_NAME[mode]}»`,
+    };
+  if (off) return { rate, problem: null };
+  const why = magProblem(w.mag, magChargeLeft(state, weaponId, w.mag), rate.maxShots);
+  return { rate, problem: why ? `${w.name}: ${why}` : null };
+}
+/** The overwatch choice of a watcher for the banner: power, fire mode, shots, why not now. */
+export function watchChoice(b: Battle, watcher: ActorId) {
+  const state = getEngine(b);
+  const ov = state.wounds.combat.actors[watcher]?.overwatch;
+  if (!ov) return null;
+  const power = state.watch?.[watcher]?.power;
+  const plan = watchPlanFor(b, state, ov.weaponId, ov.mode, power);
+  return {
+    weapon: ov.weaponId,
+    mode: ov.mode,
+    modeName: FIRE_MODE_NAME[ov.mode],
+    shots: plan.rate?.maxShots ?? ov.shotsRequested,
+    power: power ?? null,
+    problem: plan.problem,
+  };
+}
+/** Can the overwatch be declared with this choice (the form's hint; nothing changes)? */
+export function watchProblem(
+  b: Battle,
+  weaponId: WeaponId,
+  mode: FireMode,
+  power: string | undefined,
+) {
+  return watchPlanFor(b, getEngine(b), weaponId, mode, power).problem;
 }
 /** The watcher passes the shot (rulings 177–178): the enemy's action goes on. */
 export function skipOverwatch(b: Battle, command: { watcher: ActorId }) {

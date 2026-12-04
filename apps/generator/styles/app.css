@@ -4401,3 +4401,54 @@ summary {
     position: static;
   }
 }
+
+/* Режимы мощности в карточке оружия */
+.ws-power {
+  margin-top: 0.8rem;
+}
+.ws-power-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.ws-power-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.ws-power-table th,
+.ws-power-table td {
+  padding: 0.25rem 0.22rem;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  color: var(--text);
+}
+.ws-power-table td {
+  white-space: nowrap;
+}
+.ws-power-table td,
+.ws-power-table tbody th {
+  font-size: inherit;
+}
+.ws-power-table tr > :first-child {
+  padding-left: 0;
+}
+.ws-power-ref th,
+.ws-power-ref td {
+  color: var(--muted);
+  font-weight: normal;
+}
+.ws-power-traits {
+  margin: 0.4rem 0;
+  padding-left: 1.1rem;
+  font-size: 0.85rem;
+}
+.ws-power-gaps ul {
+  margin: 0.3rem 0;
+  padding-left: 1.1rem;
+}
+@media (max-width: 420px) {
+  .ws-power-table {
+    font-size: 0.78rem;
+  }
+}

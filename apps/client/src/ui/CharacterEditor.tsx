@@ -4,6 +4,7 @@ import {
   mountPointName,
   type MountPoint,
 } from '../../../../packages/canonical-data/src/weapon-mounts';
+import { MAG, MAG_OFF, magSources } from '../../../../packages/canonical-data/src/mag-power';
 import { suitProblem } from '../game/power-armour';
 import { canonicalTalent } from '../game/talents';
 import { Fragment, useEffect, useState } from 'react';
@@ -36,6 +37,8 @@ import {
   weaponById,
   weaponSummary,
 } from '../game/arsenal';
+/** Sources the author allowed for «Маг-ускорение» (lasgun batteries and power packs). */
+const MAG_SOURCES = magSources(arsenal);
 import { saveTextFile } from './download';
 import {
   skillCharacteristic,
@@ -597,6 +600,17 @@ export function CharacterEditor(props: {
               ),
             })
           }
+          onMagSource={(i, source) =>
+            set({
+              weapons: doc.weapons.map((w, j) =>
+                j === i
+                  ? source === null
+                    ? withoutKey(w, 'magSource')
+                    : { ...w, magSource: source }
+                  : w,
+              ),
+            })
+          }
           moveTargets={(i, from) => mountMoveTargets(doc.weapons[i]!, from)}
           onMoveModule={(i, from, to) => {
             const w = doc.weapons[i]!;
@@ -857,8 +871,11 @@ function ItemList(props: {
     quality?: string;
     mods?: readonly string[];
     mounts?: Readonly<Partial<Record<MountPoint, string>>>;
+    magSource?: string;
   }[];
   describe: (ref: string | null) => string;
+  /** «Маг-ускорение» (author, 2026-12-04): connect a lasgun battery or power pack; null — none. */
+  onMagSource?: (index: number, source: string | null) => void;
   onRemove: (index: number) => void;
   /** Weapons: «на ремне / цепи» (rulings 81–82). */
   onSling?: (index: number, sling: boolean) => void;
@@ -897,6 +914,22 @@ function ItemList(props: {
               }
               locked={props.movesLocked ?? null}
             />
+            {props.onMagSource && it.mods?.includes(MAG) && (
+              <label className="small" data-testid="mag-source">
+                Питание «{MAG}»{' '}
+                <select
+                  value={it.magSource ?? ''}
+                  onChange={(e) => props.onMagSource!(i, e.target.value || null)}
+                >
+                  <option value="">— не подключено (только «{MAG_OFF}») —</option>
+                  {MAG_SOURCES.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} ({s.capacity} зар.)
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {props.onSling && (
               <label className="check small">
                 <input

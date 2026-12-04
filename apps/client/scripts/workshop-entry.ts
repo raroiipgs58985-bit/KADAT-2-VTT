@@ -25,6 +25,13 @@ import {
   mountPointsOf,
   omniDuplicates,
 } from '../../../packages/canonical-data/src/weapon-mounts';
+import { powerModeTable } from '../../../packages/canonical-data/src/power-mode-table';
+import {
+  MAG,
+  MAG_OFF,
+  magSources,
+  withoutMag,
+} from '../../../packages/canonical-data/src/mag-power';
 import gearDataset from '../../../packages/canonical-data/dataset/arsenal-gear.json';
 import type { GearDataset } from '../../../packages/canonical-data/src/gear';
 import {
@@ -43,6 +50,26 @@ const usable = arsenal.weapons.filter((w) => !weaponProblem(w));
 (window as unknown as { KadatWorkshop: unknown }).KadatWorkshop = {
   source: arsenal.source,
   search: (query: string, limit = 40) => searchArsenal(usable, query, limit),
+  /** Power modes of the current build for the card (null — the weapon has none). */
+  powerTable: (
+    base: Parameters<typeof powerModeTable>[1],
+    built: Parameters<typeof powerModeTable>[2],
+    mods: string[],
+    pattern: string | null,
+    off: Parameters<typeof powerModeTable>[2] | null = null,
+    magSource: string | null = null,
+  ) =>
+    powerModeTable(arsenal, base, built, mods, pattern, {
+      ...(off ? { off } : {}),
+      magSource,
+    }),
+  // «Маг-ускорение» power (author's ruling): sources, «Выкл.» and the build without it.
+  mag: {
+    name: MAG,
+    off: MAG_OFF,
+    sources: () => magSources(arsenal),
+    without: (mods: string[]) => withoutMag(mods),
+  },
   /** Every weapon the workshop can build, in the Arsenal order (for the browsable catalog). */
   list: () => usable,
   weaponById,

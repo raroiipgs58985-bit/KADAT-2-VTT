@@ -18,6 +18,8 @@ import {
   barricadeShield,
   stockFolded,
   poweredWeapon,
+  magStatus,
+  watchProblem,
   flechettesLeft,
   getEngine,
   rmpStreak,
@@ -64,6 +66,7 @@ import {
 import { fireModes, isThrown, throwRange, weaponKind, weaponProblem } from '../game/combatants';
 import { weaponTraits } from '../game/arsenal';
 import type { CoverHeight } from '../game/map';
+import { MAG, MAG_OFF } from '../../../../packages/canonical-data/src/mag-power';
 
 const DIRECTIONS = [
   { label: 'С', dx: 0, dy: -1 },
@@ -524,7 +527,7 @@ export function AttackPanel(props: {
   onThrowPick?: () => void;
   throwPicking?: boolean;
   /** «Дозор» (rulings 177–178): triggers chosen; the heading is tapped on the map next. */
-  onWatch?: (triggers: WatchTrigger[]) => void;
+  onWatch?: (triggers: WatchTrigger[], choice?: WatchChoice) => void;
   watchPicking?: boolean;
   /** «Сменить стойку или хват» for the Free Action (ruling 21, Core limits; ruling 177). */
   onStanceGrip?: (change: { stance?: MeleeStanceName; grip?: MeleeGrip }) => void;
@@ -535,6 +538,8 @@ export function AttackPanel(props: {
     attackWeapon(props.battle, `${attacker}:hands`)!,
   ];
   const weapon = own.find((w) => w.id === form.weapon) ?? own[0];
+  // «Маг-ускорение» (author, 2026-12-04): its source and charge left.
+  const weaponMag = weapon?.mag ? magStatus(props.battle, weapon.id) : null;
   const support = weapon
     ? weaponSupport(props.battle, weapon.id)
     : { level: 'blocked' as const, note: 'У персонажа нет оружия' };
@@ -609,14 +614,31 @@ export function AttackPanel(props: {
           )
         </label>
       )}
+      {weapon && weapon.mag && (
+        <p className="small muted" data-testid="mag-status">
+          {weaponMag?.source
+            ? `Питание «${MAG}»: ${weaponMag.source.name} — ${weaponMag.left} из ${weaponMag.source.capacity} зар., ${weaponMag.shots} выстр. (${weaponMag.cost} за выстрел, в очереди — за патрон).`
+            : `К «${MAG}» не подключён источник питания: режимы недоступны, только «${MAG_OFF}».`}
+        </p>
+      )}
       {weapon && weapon.powerModes.length > 0 && (
         <label>
           Режим мощности
           <select
             aria-label="Режим мощности"
-            value={form.power ?? ''}
+            value={
+              form.power ??
+              (weapon.mag
+                ? weaponMag && weaponMag.shots > 0
+                  ? weapon.powerModes[0]!.name
+                  : MAG_OFF
+                : '')
+            }
             onChange={(e) => set({ power: e.target.value || undefined, mode: 'single', shots: 1 })}
           >
+            {weapon.mag && (
+              <option value={MAG_OFF}>{MAG_OFF} (модуль без эффектов и расхода)</option>
+            )}
             {weapon.powerModes.map((p, i) => (
               <option key={p.name} value={p.ops.length || i > 0 ? p.name : ''}>
                 {p.name}
@@ -945,9 +967,28 @@ export function AttackPanel(props: {
         !isThrown(weapon.arsenal) &&
         props.inHand(weapon.id) && (
           <WatchBox
+            key={weapon.id}
             canAct={props.canAct && !props.attackedThisTurn}
             picking={!!props.watchPicking}
             onWatch={props.onWatch}
+            {...(weapon.mag
+              ? {
+                  mag: {
+                    powers: [MAG_OFF, ...weapon.powerModes.map((p) => p.name)],
+                    // The same rules as the attack: the power's profile; heavy without a
+                    // support — single only («Бой» A55).
+                    modesFor: (power: string) => {
+                      const all = fireModes(
+                        poweredWeapon(props.battle, weapon.id, power) ?? weapon.arsenal!,
+                      );
+                      return heavy && !onSupport ? all.filter((m) => m.mode === 'single') : all;
+                    },
+                    problem: (power: string, m: FireMode) =>
+                      watchProblem(props.battle, weapon.id, m, power),
+                    names: modeName,
+                  },
+                }
+              : {})}
           />
         )}
       <button
@@ -969,13 +1010,32 @@ export function AttackPanel(props: {
   );
 }
 
+/** The «Маг-ускорение» choice for an overwatch (ruling 210): power and fire mode. */
+export interface WatchChoice {
+  power: string;
+  mode: FireMode;
+}
 /** «Дозор»: triggers, then the heading on the map; 1 ОД, the turn ends (rulings 177–178). */
 function WatchBox(props: {
   canAct: boolean;
   picking: boolean;
-  onWatch: (triggers: WatchTrigger[]) => void;
+  onWatch: (triggers: WatchTrigger[], choice?: WatchChoice) => void;
+  /** A weapon with «Маг-ускорение»: the player picks the power and the shots explicitly. */
+  mag?: {
+    powers: string[];
+    modesFor: (power: string) => { mode: FireMode; maxShots: number }[];
+    problem: (power: string, mode: FireMode) => string | null;
+    names: Record<FireMode, string>;
+  };
 }) {
   const [triggers, setTriggers] = useState<WatchTrigger[]>(['move']);
+  const [power, setPower] = useState('');
+  const [fire, setFire] = useState<FireMode | ''>('');
+  const magModes = props.mag && power ? props.mag.modesFor(power) : [];
+  const fireMode = magModes.find((m) => m.mode === fire);
+  const magProblem =
+    props.mag && power && fireMode ? props.mag.problem(power, fireMode.mode) : null;
+  const magReady = !props.mag || (!!power && !!fireMode && !magProblem);
   const toggle = (t: WatchTrigger) =>
     setTriggers((v) => (v.includes(t) ? v.filter((x) => x !== t) : [...v, t]));
   return (
@@ -991,10 +1051,65 @@ function WatchBox(props: {
           {watchTriggerLabel[t]}
         </label>
       ))}
+      {props.mag && (
+        <>
+          <label>
+            Маг-ускорение в дозоре
+            <select
+              data-testid="watch-power"
+              value={power}
+              onChange={(e) => {
+                setPower(e.target.value);
+                setFire('');
+              }}
+            >
+              <option value="">— выберите режим —</option>
+              {props.mag.powers.map((p) => (
+                <option key={p} value={p}>
+                  {p === MAG_OFF ? `${MAG_OFF} (без эффектов и расхода)` : p}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Выстрелы в дозоре
+            <select
+              data-testid="watch-fire"
+              value={fireMode ? fireMode.mode : ''}
+              disabled={!power}
+              onChange={(e) => setFire(e.target.value as FireMode)}
+            >
+              <option value="">— выберите —</option>
+              {magModes.map((m) => (
+                <option key={m.mode} value={m.mode}>
+                  {props.mag!.names[m.mode]} — {m.maxShots} выстр.
+                </option>
+              ))}
+            </select>
+          </label>
+          {magProblem && (
+            <p className="reason note-warning small" data-testid="watch-problem">
+              {magProblem}
+            </p>
+          )}
+          {power && fireMode && !magProblem && (
+            <p className="muted small" data-testid="watch-plan">
+              {power === MAG_OFF
+                ? 'Модуль выключен: заряды источника не тратятся.'
+                : 'Заряды источника спишутся только при выстреле, после новой проверки.'}
+            </p>
+          )}
+        </>
+      )}
       <button
         type="button"
-        disabled={!props.canAct || triggers.length === 0}
-        onClick={() => props.onWatch(triggers)}
+        disabled={!props.canAct || triggers.length === 0 || (!props.picking && !magReady)}
+        onClick={() =>
+          props.onWatch(
+            triggers,
+            props.mag && fireMode ? { power, mode: fireMode.mode } : undefined,
+          )
+        }
       >
         {props.picking ? 'Отменить выбор направления' : 'Указать направление на карте'}
       </button>

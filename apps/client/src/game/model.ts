@@ -22,7 +22,20 @@ import {
 } from './geometry';
 import { currentSkr, type CharacterDocument } from './character';
 import { characterFromProfile } from './character-file';
-import { underbarrelLauncher, weaponById, withAmmo, workshop } from './arsenal';
+import {
+  arsenal as arsenalData,
+  underbarrelLauncher,
+  weaponById,
+  withAmmo,
+  workshop,
+} from './arsenal';
+import {
+  MAG,
+  magCost,
+  magSource,
+  withoutMag,
+  type MagSource,
+} from '../../../../packages/canonical-data/src/mag-power';
 import { powerSuit, servoManipulator } from './power-armour';
 import {
   powerModes,
@@ -60,6 +73,12 @@ export interface BattleWeapon {
   powerModes: readonly PowerMode[];
   /** An underbarrel weapon mounted on this weapon (ruling 197): in hand with it, not alone. */
   mountedOn?: WeaponId;
+  /**
+   * «Маг-ускорение» (author, 2026-12-04): charges of its own source per shot (per round in a
+   * burst), the connected source (full at the start) and the build without the module — the
+   * profile of «Выкл.». Absent — the weapon has no accelerator.
+   */
+  mag?: { cost: number; source: MagSource | null; off: ArsenalWeapon };
 }
 /** Participants in initiative-independent order (the order they were added). */
 export const actorIds = (b: Battle): ActorId[] => Object.keys(b.roster);
@@ -99,6 +118,21 @@ export function battleWeapons(b: Battle, owner?: ActorId): BattleWeapon[] {
         spares: w.spares ?? null,
         combat: built?.combat ?? [],
         powerModes: loaded ? powerModes(loaded, w.mods ?? [], w.pattern) : [],
+        ...(loaded && w.mods?.includes(MAG)
+          ? {
+              mag: {
+                cost: magCost(loaded),
+                source: magSource(arsenalData, w.magSource),
+                off:
+                  withoutMag(w.mods).length ||
+                  w.pattern ||
+                  w.cartridge ||
+                  (w.quality && w.quality !== 'Обычное')
+                    ? workshop(loaded, { ...w, mods: withoutMag(w.mods) }).weapon
+                    : loaded,
+              },
+            }
+          : {}),
       };
       // «Подствольный гранатомёт» (ruling 197): a second weapon fired from the same hands.
       const ub =

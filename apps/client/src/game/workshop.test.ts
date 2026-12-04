@@ -112,6 +112,30 @@ describe('weapon workshop (ruling 194)', () => {
     attack(b, { ...shot, power: 'Максимальный' }, { roll: (s: number) => (s === 100 ? 50 : 1) });
     expect(weaponState(b, 's:0').rounds).toBe(56);
   });
+  it('«Маг-ускорение» row 19 in battle: Штатный 1/2/5 +5, Перегрузка 1/-/- +7; row 18 Мин–Макс', () => {
+    const heavy = scene(['Маг-ускорение'], 'Тяжелый стаббер');
+    expect(weaponOf(heavy, 's:0')!.powerModes.map((m) => m.name)).toEqual([
+      'Штатный',
+      'Перегрузка',
+    ]);
+    expect(weaponOf(heavy, 's:0')!.arsenal!.rof).toEqual({ single: 1, short: 2, long: 5 });
+    const over = poweredWeapon(heavy, 's:0', 'Перегрузка')!;
+    expect([over.rof, over.damageText, over.penetration]).toEqual([
+      { single: 1, short: null, long: null },
+      '1к10+14 У',
+      11,
+    ]);
+    // No source connected (author, 2026-12-04): without a choice — «Выкл.», the bare profile.
+    expect(poweredWeapon(heavy, 's:0')!.damageText).toBe('1к10+7 У');
+    expect(poweredWeapon(heavy, 's:0', 'Штатный')!.damageText).toBe('1к10+12 У');
+    const light = scene(['Маг-ускорение'], 'Автоган');
+    expect(weaponOf(light, 's:0')!.powerModes.map((m) => m.name)).toEqual([
+      'Мин',
+      'Средний',
+      'Макс',
+    ]);
+    expect(poweredWeapon(light, 's:0', 'Макс')!.range.meters).toBe(300);
+  });
   it('folding stock (ruling 197): folded for the Free Action — НС −5; unfolded — none', () => {
     const b = scene(['Складной приклад']);
     toggleStock(b, { id: 'fold', actor: 's', weapon: 's:0' });

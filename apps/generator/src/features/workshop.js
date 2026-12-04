@@ -9,7 +9,7 @@
   const U = window.KadatUI;
   const esc = U.escape;
   const KEY = 'kadat.workshop.v1';
-  const state = { query: '', cat: 'all', sub: '', baseId: null, pattern: '', quality: 'Обычное', cartridge: '', underbarrel: '', mods: [], mounts: {}, name: '', saved: [] };
+  const state = { query: '', cat: 'all', sub: '', baseId: null, pattern: '', quality: 'Обычное', cartridge: '', underbarrel: '', magSource: '', mods: [], mounts: {}, name: '', saved: [] };
   const refs = {};
 
   function load() {
@@ -345,6 +345,60 @@
     </div>`;
   }
 
+  // Режимы мощности текущей сборки (Свойства оружия, строки 70–71; Маг-ускорение; паттерны):
+  // только то, что меняется между режимами; пробелы канона — списком, без додумывания.
+  const POWER_COLS = { range: 'Дальность', rof: 'Р/о', damage: 'Урон', penetration: 'ББ', ammo: 'Расход', traits: 'Черты' };
+  // Расход как в каноне: «×2», «×4», «/3» (РМП, строка 71) — без десятичных дробей.
+  const ammoText = (k) =>
+    k >= 1 || !Number.isInteger(Math.round(1 / k * 1000) / 1000)
+      ? `×${String(Math.round(k * 1000) / 1000).replace('.', ',')}`
+      : `×1/${Math.round(1 / k)}`;
+  // Питание «Маг-ускорения» (решение автора): отдельный источник из батарей лазгана и силовых
+  // блоков; 12 (П/ОС) или 20 (ТО/СТ) зарядов за выстрел, в очереди — за патрон.
+  const magLine = (s) => `${s.capacity} зарядов — ${s.shots} выстр.${s.rest ? `, остаток ${s.rest}` : ''}`;
+  function magBlock(m) {
+    return `<div class="ws-mag" data-ws-mag><p class="small-note"><strong>Питание ускорителя:</strong> ${m.cost} зарядов отдельного источника за выстрел (в очереди — за патрон), сверх обычного боезапаса; «${W.mag.off}» — без эффектов модуля и без расхода.</p>
+      <label>Источник питания ускорителя<select id="ws-mag-source"><option value="">— не подключён —</option>${m.sources
+        .map((x) => `<option value="${esc(x.id)}"${m.source && m.source.id === x.id ? ' selected' : ''}>${esc(x.name)} (Лаз, строка ${x.row}): ${esc(magLine(x))}</option>`)
+        .join('')}</select></label>
+      ${m.source ? `<p class="small-note ws-mag-ready">Подключено: ${esc(m.source.name)} — ${esc(magLine(m.source))}.</p>` : `<p class="message warning ws-mag-missing">Источник не подключён: режимы ускорителя недоступны, в бою — только «${W.mag.off}».</p>`}</div>`;
+  }
+  function powerTable(base, built) {
+    let t = null;
+    try {
+      const mods = fullMods();
+      const mag = mods.includes(W.mag.name);
+      t = W.powerTable(
+        base,
+        built.weapon,
+        mods,
+        state.pattern || null,
+        mag ? buildWith(base, W.mag.without(mods)).weapon : null,
+        mag ? state.magSource || null : null,
+      );
+    } catch {
+      return '';
+    }
+    if (!t) return '';
+    // Черты — списком под таблицей: так числа остаются в одну строку и на 390 px.
+    const cols = t.columns.filter((c) => c !== 'traits');
+    const traits = t.rows.filter((r) => r.traits.length);
+    const cell = (r, c) => (c === 'ammo' ? ammoText(r.ammo) : r[c]);
+    return `<section class="ws-power" aria-label="Режимы мощности"><h4>Режимы мощности</h4>
+      ${cols.length ? `<div class="ws-power-wrap"><table class="ws-power-table"><thead><tr><th>Режим</th>${cols.map((c) => `<th>${POWER_COLS[c]}</th>`).join('')}</tr></thead>
+      <tbody>${t.reference ? `<tr class="ws-power-ref"><th scope="row">${t.mag ? esc(W.mag.off) : 'Профиль (сравнение)'}</th>${cols.map((c) => `<td data-col="${c}">${esc(cell(t.reference, c))}</td>`).join('')}</tr>` : ''}${t.rows.map((r) => `<tr><th scope="row">${esc(r.name)}</th>${cols.map((c) => `<td data-col="${c}">${esc(cell(r, c))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : `<p class="ws-power-only">${esc(t.rows.map((r) => r.name).join(', '))}</p>`}
+      ${t.reference && !t.mag ? '<p class="small-note">«Профиль (сравнение)» — итоговый профиль сборки до выбора режима; это не режим.</p>' : ''}
+      ${t.reference && t.mag ? `<p class="small-note">«${W.mag.off}» — модуль установлен, но выключен: профиль без «${W.mag.name}» (прочие дополнения и паттерн действуют).</p>` : ''}
+      ${traits.length ? `<ul class="ws-power-traits">${traits.map((r) => `<li><strong>${esc(r.name)}:</strong> ${esc(r.traits.join(', '))}</li>`).join('')}</ul>` : ''}
+      ${t.columns.length ? '' : '<p class="small-note">Режимы не меняют параметры профиля.</p>'}
+      ${t.baseModes ? `<p class="small-note ws-power-base">Базовый предмет без паттерна и дополнений: ${t.baseModes.length ? esc(t.baseModes.join(', ')) : 'режимов нет'}.</p>` : ''}
+      <p class="small-note">Источник: ${esc(t.sources.join('; '))}.</p>
+      ${(t.notes ?? []).map((n) => `<p class="small-note ws-power-note">${esc(n)}</p>`).join('')}
+      ${t.mag ? magBlock(t.mag) : ''}
+      ${t.gaps.length ? `<div class="message warning ws-power-gaps"><strong>Не установлено в каноне:</strong><ul>${t.gaps.map((g) => `<li>${esc(g)}</li>`).join('')}</ul></div>` : ''}
+    </section>`;
+  }
+
   function render() {
     const base = state.baseId ? W.weaponById(state.baseId) : null;
     const listScroll = refs.stage.querySelector('.ws-catalog-list')?.scrollTop ?? 0;
@@ -392,7 +446,7 @@
         plain
           .map(
             (a) =>
-              `<label class="check-row"><input type="checkbox" data-ws-mod="${esc(a.name)}"${state.mods.includes(a.name) ? ' checked' : ''}${a.name === M.omni && omniBlocked.length ? ' disabled' : ''}><span>${a.name === M.omni && omniBlocked.length ? `<small class="ws-preview is-worse">Сначала снимите: ${esc(omniBlocked.join(', '))} — уже входит в ${esc(M.omni)}</small><br>` : ''}<strong>${esc(a.name)}</strong> <small>${esc(a.group ?? '')}${a.rarity !== null ? ` · редкость ${a.rarity}` : ''}${a.mass && a.mass !== '-' ? ` · ${esc(a.mass)} кг` : ''}</small><br><small class="muted">${esc(a.effect)}</small>${built ? `<br>${previewFor(base, built, a.name)}` : ''}</span></label>`,
+              `<label class="check-row"><input type="checkbox" data-ws-mod="${esc(a.name)}"${state.mods.includes(a.name) ? ' checked' : ''}${a.name === M.omni && omniBlocked.length ? ' disabled' : ''}><span>${a.name === M.omni && omniBlocked.length ? `<small class="ws-preview is-worse">Сначала снимите: ${esc(omniBlocked.join(', '))} — уже входит в ${esc(M.omni)}</small><br>` : ''}<strong>${esc(a.name)}</strong> <small>${esc(a.group ?? '')}${a.rarity !== null ? ` · редкость ${a.rarity}` : ''}${a.mass && a.mass !== '-' ? ` · ${esc(a.mass)}${/^[\d.,/\s]+$/.test(a.mass) ? ' кг' : ''}` : ''}</small><br><small class="muted">${esc(a.effect)}</small>${built ? `<br>${previewFor(base, built, a.name)}` : ''}</span></label>`,
           )
           .join('') || '<p class="muted">Подходящих дополнений нет.</p>'
       }</fieldset>${
@@ -412,7 +466,7 @@
       state.focus = '';
     }
     refs.summary.innerHTML = built
-      ? `<span class="card-eyebrow">ИТОГОВЫЙ ПРОФИЛЬ</span><h3>${esc(state.name || base.name)}</h3>${state.change ? changeTable(state.change) : ''}${profile(built.weapon)}
+      ? `<span class="card-eyebrow">ИТОГОВЫЙ ПРОФИЛЬ</span><h3>${esc(state.name || base.name)}</h3>${state.change ? changeTable(state.change) : ''}${profile(built.weapon)}${powerTable(base, built)}
         ${built.combat.length ? `<h4>В бою</h4><div class="tags">${U.tags(built.combat.map(effectText))}</div>` : ''}
         ${built.sling ? '<p class="small-note">На цепи: выбитое оружие повисает (возврат за СД).</p>' : ''}
         ${built.notes.length ? `<h4>Заметки</h4><ul class="workshop-notes">${built.notes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
@@ -425,7 +479,7 @@
       state.saved
         .map(
           (s, i) =>
-            `<article class="workshop-saved"><div><strong>${esc(s.name)}</strong><br><small>${esc(W.weaponById(s.ref)?.name ?? s.ref)}${s.quality ? ` · ${esc(s.quality)}` : ''}${s.cartridge ? ` · ${esc(s.cartridge.split(':').slice(1).join(':'))}` : ''}${s.pattern ? ` · паттерн ${esc(s.pattern.split(':').slice(1).join(':'))}` : ''}${s.mods.length ? ` · ${esc(s.mods.join(', '))}` : ''}${s.mounts ? ` · ${esc(M.points.filter((p) => s.mounts[p]).map((p) => `${M.names[p]}: ${s.mounts[p]}`).join(', '))}` : ''}</small></div><div><button type="button" class="quiet" data-ws-edit="${i}">Изменить</button><button type="button" class="quiet" data-ws-remove="${i}">Убрать</button></div></article>`,
+            `<article class="workshop-saved"><div><strong>${esc(s.name)}</strong><br><small>${esc(W.weaponById(s.ref)?.name ?? s.ref)}${s.quality ? ` · ${esc(s.quality)}` : ''}${s.cartridge ? ` · ${esc(s.cartridge.split(':').slice(1).join(':'))}` : ''}${s.pattern ? ` · паттерн ${esc(s.pattern.split(':').slice(1).join(':'))}` : ''}${s.mods.length ? ` · ${esc(s.mods.join(', '))}` : ''}${s.magSource ? ` · питание ускорителя: ${esc(W.mag.sources().find((x) => x.id === s.magSource)?.name ?? s.magSource)}` : ''}${s.mounts ? ` · ${esc(M.points.filter((p) => s.mounts[p]).map((p) => `${M.names[p]}: ${s.mounts[p]}`).join(', '))}` : ''}</small></div><div><button type="button" class="quiet" data-ws-edit="${i}">Изменить</button><button type="button" class="quiet" data-ws-remove="${i}">Убрать</button></div></article>`,
         )
         .join('') || '<p class="muted">Пусто.</p>'
     }${savedCompare()}`;
@@ -551,6 +605,7 @@
       else if (e.target.id === 'ws-quality') state.quality = e.target.value;
       else if (e.target.id === 'ws-cartridge') state.cartridge = e.target.value;
       else if (e.target.id === 'ws-underbarrel') state.underbarrel = e.target.value;
+      else if (e.target.id === 'ws-mag-source') state.magSource = e.target.value;
       else if (e.target.dataset.wsMod) {
         const name = e.target.dataset.wsMod;
         const base = W.weaponById(state.baseId);
@@ -618,6 +673,7 @@
         state.quality = 'Обычное';
         state.cartridge = '';
         state.underbarrel = '';
+        state.magSource = '';
         state.mods = [];
         state.mounts = {};
         state.notice = '';
@@ -647,6 +703,7 @@
           ...(state.underbarrel && (fullMods().includes('Подствольный гранатомёт') || state.pattern === 'Лаз:Аккатран')
             ? { underbarrel: state.underbarrel }
             : {}),
+          ...(state.magSource && fullMods().includes(W.mag.name) ? { magSource: state.magSource } : {}),
         });
         persist();
         U.announce('Оружие сохранено в оружейную');
@@ -673,6 +730,7 @@
           quality: s.quality ?? 'Обычное',
           cartridge: s.cartridge ?? '',
           underbarrel: s.underbarrel ?? '',
+          magSource: typeof s.magSource === 'string' && s.mods.includes(W.mag.name) ? s.magSource : '',
           name: s.name,
           query: W.weaponById(s.ref)?.name ?? '',
         });
@@ -701,5 +759,6 @@
       ...(s.quality ? { quality: s.quality } : {}),
       ...(s.cartridge ? { cartridge: s.cartridge } : {}),
       ...(s.underbarrel ? { underbarrel: s.underbarrel } : {}),
+      ...(s.magSource ? { magSource: s.magSource } : {}),
     }));
 })();

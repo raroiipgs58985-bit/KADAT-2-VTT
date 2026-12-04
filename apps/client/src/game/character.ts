@@ -3,6 +3,7 @@ import {
   UNIVERSAL_MOUNT,
   type MountPoint,
 } from '../../../../packages/canonical-data/src/weapon-mounts';
+import { MAG, MAG_SOURCE_IDS } from '../../../../packages/canonical-data/src/mag-power';
 /**
  * Character for combat (author rulings 47–51): only what the fight needs. A ready character
  * is saved to a file and taken into new sessions without re-creating it.
@@ -77,6 +78,12 @@ export interface CharacterDocument {
     readonly cartridge?: string;
     /** Grenade loaded in the «Подствольный гранатомёт» (ruling 197): its Arsenal ID. */
     readonly underbarrel?: string;
+    /**
+     * Power source connected to «Маг-ускорение» (author, 2026-12-04): `sheet:name` of a lasgun
+     * battery or power pack; only with the accelerator in `mods`. Absent — none connected (in
+     * battle only «Выкл.»). The source is full at the start of a battle.
+     */
+    readonly magSource?: string;
     /** «Качество предметов» (ruling 196); absent — «Обычное». */
     readonly quality?: 'Низкое' | 'Обычное' | 'Хорошее' | 'Лучшее';
   }[];
@@ -276,6 +283,12 @@ export function characterProblems(c: CharacterDocument): string[] {
         !(w.pattern === undefined || text(w.pattern, L.maxItemText)) ||
         !(w.underbarrel === undefined || text(w.underbarrel, L.maxItemText)) ||
         !(w.cartridge === undefined || text(w.cartridge, L.maxItemText)) ||
+        !(
+          w.magSource === undefined ||
+          ((MAG_SOURCE_IDS as readonly string[]).includes(w.magSource) &&
+            Array.isArray(w.mods) &&
+            w.mods.includes(MAG))
+        ) ||
         !(
           w.quality === undefined || ['Низкое', 'Обычное', 'Хорошее', 'Лучшее'].includes(w.quality)
         ),

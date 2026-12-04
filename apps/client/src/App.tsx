@@ -47,6 +47,7 @@ import {
   activeEmis,
   pendingWatch,
   getEngineOverwatch,
+  watchChoice,
   meleeStanceWeapon,
   type WatchTrigger,
   startCombat,
@@ -152,7 +153,9 @@ import {
   TurnBar,
   type AttackForm,
   type DiceSettings,
+  type WatchChoice,
 } from './ui/Panels';
+import { MAG_OFF } from '../../../packages/canonical-data/src/mag-power';
 import { commandFeedback } from './ui/feedback';
 import { combatStore, useCombat } from './ui/store';
 import { CharacterEditor } from './ui/CharacterEditor';
@@ -184,7 +187,9 @@ function attackCommandFrom(
       return m ? { mode: m } : {};
     })(),
     ...(form.flechettes ? { flechettes: true } : {}),
-    ...(form.power && weaponOf(battle, form.weapon)?.powerModes.some((p) => p.name === form.power)
+    ...(form.power &&
+    (weaponOf(battle, form.weapon)?.powerModes.some((p) => p.name === form.power) ||
+      (form.power === MAG_OFF && weaponOf(battle, form.weapon)?.mag))
       ? { power: form.power }
       : {}),
     ...(form.called ? { calledLocation: form.called } : {}),
@@ -283,7 +288,10 @@ export function App() {
   /** Choosing the cell for a throw on the map (ruling 154). */
   const [throwPick, setThrowPick] = useState(false);
   // «Дозор»: triggers chosen, waiting for the heading tapped on the map (rulings 177–178).
-  const [watchPick, setWatchPick] = useState<WatchTrigger[] | null>(null);
+  const [watchPick, setWatchPick] = useState<{
+    triggers: WatchTrigger[];
+    choice?: WatchChoice | undefined;
+  } | null>(null);
   const [dice, setDice] = useState<DiceSettings>({
     mode: 'random',
     fixed: '100:45,10:2,100:20',
@@ -890,6 +898,24 @@ export function App() {
                           : '— враг в секторе начинает атаку, дозорный стреляет первым.'}{' '}
                         Выстрел тратит реакцию.
                       </p>
+                      {(() => {
+                        // «Маг-ускорение» (ruling 210): the choice made when declaring.
+                        const c = watchChoice(battle, w.watcher);
+                        if (!c?.power) return null;
+                        return (
+                          <p className="small" data-testid="watch-choice">
+                            Выбрано в дозоре: «{c.power}», {c.modeName} — {c.shots} выстр.
+                            {c.problem ? (
+                              <>
+                                {' '}
+                                <strong className="note-warning">
+                                  Выстрел невозможен: {c.problem}
+                                </strong>
+                              </>
+                            ) : null}
+                          </p>
+                        );
+                      })()}
                       <div className="row">
                         <button
                           type="button"
@@ -1066,7 +1092,7 @@ export function App() {
               }
               onPlaceLoose={(p) => {
                 if (watchPick) {
-                  const triggers = watchPick;
+                  const { triggers, choice } = watchPick;
                   setWatchPick(null);
                   const from = posOf(battle, info.active);
                   const heading = (Math.atan2(p.y - from.y, p.x - from.x) * 180) / Math.PI;
@@ -1075,7 +1101,9 @@ export function App() {
                       id: commandId('watch'),
                       actor: info.active,
                       weapon: form.weapon,
-                      mode: form.mode,
+                      // «Маг-ускорение» (ruling 210): the power and shots picked for the watch.
+                      mode: choice?.mode ?? form.mode,
+                      ...(choice ? { power: choice.power } : {}),
                       heading,
                       triggers,
                     });
@@ -1567,7 +1595,9 @@ export function App() {
                       )
                     }
                     fromHands={heavyFromHands(battle, info.active)}
-                    onWatch={(triggers) => setWatchPick((v) => (v ? null : triggers))}
+                    onWatch={(triggers, choice) =>
+                      setWatchPick((v) => (v ? null : { triggers, choice }))
+                    }
                     watchPicking={!!watchPick}
                     onThrowPick={() => setThrowPick((v) => !v)}
                     throwPicking={throwPick}
