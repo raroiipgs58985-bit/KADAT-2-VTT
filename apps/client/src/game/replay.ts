@@ -179,6 +179,8 @@ export interface Replay {
    * replays saved before it: they repeat with the pool never restored, as they were recorded.
    */
   reactionRule?: 'own-turn';
+  /** Absent in replays saved before the «Глаза»/«Сочленения» tables ruling (2026-12-06). */
+  consequenceRule?: 'eyes-head-joints-torso';
   rulings: typeof rulings;
   steps: Step[];
   log: Battle['log'];
@@ -368,6 +370,9 @@ export function exportReplay(b: Battle): Replay {
     baseline: BASELINE,
     participants: (b.log[0]?.detail as { participants?: InitialParticipant[] }).participants ?? [],
     ...(b.reactionRule === 'own-turn' ? { reactionRule: 'own-turn' as const } : {}),
+    ...(b.consequenceRule === 'eyes-head-joints-torso'
+      ? { consequenceRule: 'eyes-head-joints-torso' as const }
+      : {}),
     rulings,
     steps,
     log: b.log,
@@ -393,9 +398,14 @@ export function importReplay(value: unknown): Battle {
       throw new Error('Решения автора в replay отличаются от текущих; автоматической миграции нет');
   if (r.reactionRule !== undefined && r.reactionRule !== 'own-turn')
     throw new Error('Неизвестное правило реакций в replay');
+  if (r.consequenceRule !== undefined && r.consequenceRule !== 'eyes-head-joints-torso')
+    throw new Error('Неизвестное правило таблиц последствий в replay');
   const b = createBattle(r.participants);
   // A replay saved before ruling 211 keeps its original reactions (never restored).
   if (r.reactionRule !== 'own-turn') delete b.reactionRule;
+  // A replay saved before the 2026-12-06 ruling keeps the table the GM chose for «Глаза» and
+  // «Сочленения» (recorded in the attack's answers).
+  if (r.consequenceRule !== 'eyes-head-joints-torso') delete b.consequenceRule;
   const dice = (rolls: DiceRoll[]) => {
     if (!Array.isArray(rolls) || rolls.length > 1000)
       throw new Error('Неверная последовательность');

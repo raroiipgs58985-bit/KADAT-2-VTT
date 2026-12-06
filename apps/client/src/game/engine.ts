@@ -201,6 +201,11 @@ export interface GmQuestion {
 }
 export interface EngineState {
   wounds: WoundRuntimeState;
+  /**
+   * The battle follows the author's ruling of 2026-12-06 (`Battle.consequenceRule`): «Глаза» —
+   * the HEAD table, «Сочленения» — the TORSO table, without a GM question.
+   */
+  consequenceTables?: true;
   protection: ProtectionRuntimeState;
   /** Suppression conditions and processed source events («Бой» A10–A15). */
   suppression: { suppressed: Suppressed[]; processedEventIds: string[] };
@@ -526,6 +531,7 @@ export function getEngine(b: Battle): EngineState {
     suppression: { suppressed: [], processedEventIds: [] },
     committed: [],
     moves: [],
+    ...(b.consequenceRule === 'eyes-head-joints-torso' ? { consequenceTables: true as const } : {}),
   };
   engines.set(b, state);
   return state;
@@ -782,20 +788,24 @@ function postDamage(
         ...(critical ? { criticalBonus: critical } : {}),
         ...(zoneOf(damage.input.location)
           ? {}
-          : {
-              consequenceZone: (['HEAD', 'TORSO', 'ARM', 'LEG'] as const)[
-                ask(command, {
-                  key: `consequence-zone:${damage.input.location}`,
-                  text: `Попадание в «${damage.input.location === 'Eyes' ? 'Глаза' : 'Сочленения'}»: по какой таблице ранений считать последствия? (правило не утверждено)`,
-                  options: [
-                    { label: 'Голова', value: 0 },
-                    { label: 'Торс', value: 1 },
-                    { label: 'Рука', value: 2 },
-                    { label: 'Нога', value: 3 },
-                  ],
-                })
-              ]!,
-            }),
+          : state.consequenceTables
+            ? // Author, 2026-12-06: «Глаза да голова, сочленения торс».
+              { consequenceZone: damage.input.location === 'Eyes' ? 'HEAD' : 'TORSO' }
+            : {
+                // A battle repeated from a replay saved before that ruling: the recorded GM answer.
+                consequenceZone: (['HEAD', 'TORSO', 'ARM', 'LEG'] as const)[
+                  ask(command, {
+                    key: `consequence-zone:${damage.input.location}`,
+                    text: `Попадание в «${damage.input.location === 'Eyes' ? 'Глаза' : 'Сочленения'}»: по какой таблице ранений считать последствия? (правило не утверждено)`,
+                    options: [
+                      { label: 'Голова', value: 0 },
+                      { label: 'Торс', value: 1 },
+                      { label: 'Рука', value: 2 },
+                      { label: 'Нога', value: 3 },
+                    ],
+                  })
+                ]!,
+              }),
       },
     },
     source,

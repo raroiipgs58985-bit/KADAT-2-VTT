@@ -221,6 +221,13 @@ export interface Battle {
    * its original behaviour (the pool was never restored).
    */
   reactionRule?: 'own-turn';
+  /**
+   * Wound consequence tables for «Глаза» and «Сочленения» (author, 2026-12-06): 'eyes-head-
+   * joints-torso' — «Глаза» by the HEAD table, «Сочленения» by the TORSO table, automatically.
+   * Absent only in a battle repeated from a replay saved before that ruling: the table the GM
+   * chose then stays recorded in the command and is used as it was.
+   */
+  consequenceRule?: 'eyes-head-joints-torso';
   hp: Record<ActorId, number>;
   ammo: Record<WeaponId, number | null>;
   /** Weapons knocked out of the hand lying on the map (ruling 108), centre in metres. */
@@ -311,6 +318,7 @@ export function createBattle(
     sceneRevision: 0,
     snapshots: emptySnapshotStore(),
     reactionRule: 'own-turn',
+    consequenceRule: 'eyes-head-joints-torso',
     hp,
     ammo: {},
     log: [],
