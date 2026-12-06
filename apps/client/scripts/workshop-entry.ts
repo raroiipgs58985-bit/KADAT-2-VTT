@@ -1,6 +1,13 @@
 // Bundle entry for the character generator's weapon workshop (ruling 194): the Arsenal and the
 // workshop rules as one plain script, `window.KadatWorkshop` (apps/generator is not built).
-import { arsenal, searchArsenal, underbarrelGrenades, weaponById } from '../src/game/arsenal';
+import {
+  arsenal,
+  searchArsenal,
+  underbarrelGrenades,
+  underWeapon,
+  weaponById,
+  type UnderWeaponChoice,
+} from '../src/game/arsenal';
 import { weaponProblem } from '../src/game/combatants';
 import {
   attachmentsFor,
@@ -11,6 +18,9 @@ import {
   ammunitionId,
   QUALITIES,
   qualityRarity,
+  UNDERBARREL_WEAPON,
+  UNDER_COMPACT,
+  underWeaponProblem,
   type Quality,
 } from '../../../packages/canonical-data/src/weapon-mods';
 import {
@@ -78,6 +88,21 @@ const usable = arsenal.weapons.filter((w) => !weaponProblem(w));
   patternId,
   // «Подствольный гранатомёт» (ruling 197): the grenades it fires.
   underbarrelGrenades: () => underbarrelGrenades().map((g) => ({ id: g.id, name: g.name })),
+  // «Подствольное оружие» (F45): pistols and ОС of the Arsenal that may go under the barrel
+  // (an ОС only with «Компактная версия»), the reason a choice is refused, the built weapon.
+  under: {
+    name: UNDERBARREL_WEAPON,
+    compact: UNDER_COMPACT,
+    candidates: () =>
+      usable
+        .filter((w) => w.weaponClass === 'П' || w.weaponClass === 'ОС')
+        .map((w) => ({ id: w.id, name: w.name, weaponClass: w.weaponClass })),
+    problem: (ref: string, mods: string[] = []) => {
+      const w = weaponById(ref);
+      return w ? underWeaponProblem(w, mods) : `Нет в Арсенале: ${ref}`;
+    },
+    build: (choice: UnderWeaponChoice) => underWeapon(choice),
+  },
   // Batteries and bolt shells (ruling 202).
   ammunitionFor: (w: Parameters<typeof ammunitionFor>[1]) =>
     ammunitionFor(arsenal, w).map((a) => ({ ...a, id: ammunitionId(a) })),
@@ -102,7 +127,17 @@ const usable = arsenal.weapons.filter((w) => !weaponProblem(w));
     pattern: string | null,
     quality: Quality = 'Обычное',
     cartridge: string | null = null,
-  ) => buildWeapon(arsenal, w, mods, pattern, quality, cartridge),
+    under: UnderWeaponChoice | null = null,
+  ) =>
+    buildWeapon(
+      arsenal,
+      w,
+      mods,
+      pattern,
+      quality,
+      cartridge,
+      under && mods.includes(UNDERBARREL_WEAPON) ? underWeapon(under) : null,
+    ),
 };
 
 // Стартовое снаряжение расы (решения автора 2026-12-03): строка «Снаряжение» листа

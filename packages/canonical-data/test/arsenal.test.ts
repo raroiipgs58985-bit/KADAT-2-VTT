@@ -133,6 +133,20 @@ describe('Author corrections of 23.11.2026 (decisions 54–58)', () => {
   });
 });
 
+describe('Author correction of 06.12.2026: «Автопистолет» mass', () => {
+  it('the record weighs 1.5 kg; the snapshot keeps the Excel date, re-import fixes it', () => {
+    const row = snapshot.sheets['Стаб и РПУ']![1]!;
+    expect(row[0]).toBe('Автопистолет');
+    expect(row[9]).toBe('2023-05-01 00:00:00'); // the source stays untouched
+    const data = importArsenal(snapshot);
+    const auto = data.weapons.find((w) => w.id === 'Стаб и РПУ:Автопистолет')!;
+    expect(auto.mass).toEqual({ kg: 1.5, text: '1.5' });
+    expect(data.corrections.some((c) => /Автопистолет: масса записи 1,5 кг/.test(c))).toBe(true);
+    // The committed dataset is what a rebuild gives.
+    expect(committed.weapons.find((w) => w.id === auto.id)!.mass).toEqual(auto.mass);
+  });
+});
+
 describe('Author decisions 60–61', () => {
   const data = importArsenal(snapshot);
   const refs = data.weapons.flatMap((w) => w.properties);

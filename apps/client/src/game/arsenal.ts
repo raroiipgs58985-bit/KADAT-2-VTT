@@ -7,6 +7,7 @@ import type {
 
 import {
   buildWeapon,
+  underWeaponProblem,
   type Quality,
   type WorkshopResult,
 } from '../../../../packages/canonical-data/src/weapon-mods';
@@ -440,13 +441,17 @@ export function workshop(
     readonly pattern?: string;
     readonly quality?: Quality;
     readonly cartridge?: string;
+    /** «Подствольное оружие» (F45): the weapon under the barrel. */
+    readonly underWeapon?: UnderWeaponChoice;
   },
 ): WorkshopResult {
+  const under = choice.mods?.includes('Подствольное оружие') ? choice.underWeapon : undefined;
   const key = JSON.stringify([
     choice.mods ?? [],
     choice.pattern ?? null,
     choice.quality ?? null,
     choice.cartridge ?? null,
+    ...(under ? [under.ref, under.mods ?? []] : []),
   ]);
   let byChoice = built.get(base);
   if (!byChoice) built.set(base, (byChoice = new Map()));
@@ -459,7 +464,23 @@ export function workshop(
     choice.pattern ?? null,
     choice.quality ?? 'Обычное',
     choice.cartridge ?? null,
+    under ? underWeapon(under) : null,
   );
   byChoice.set(key, result);
   return result;
+}
+
+/** The weapon under the barrel of «Подствольное оружие» (F45): an Arsenal ID and its mods. */
+export interface UnderWeaponChoice {
+  readonly ref: string;
+  readonly mods?: readonly string[];
+}
+/**
+ * The built weapon under the barrel (F45): the Arsenal record with «Компактная версия» if
+ * chosen; null — not in the Arsenal or not allowed (a full-size ОС, another class).
+ */
+export function underWeapon(choice: UnderWeaponChoice | undefined): ArsenalWeapon | null {
+  const base = choice && weaponById(choice.ref);
+  if (!base || underWeaponProblem(base, choice.mods ?? [])) return null;
+  return choice.mods?.length ? workshop(base, { mods: choice.mods }).weapon : base;
 }

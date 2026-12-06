@@ -20,10 +20,16 @@ import {
   matchArmourByName,
   matchWeaponByName,
   underbarrelLauncher,
+  underWeapon,
   weaponById,
   withArmourFromItems,
   workshop,
 } from './arsenal';
+import { weaponProblem } from './combatants';
+import {
+  UNDERBARREL_WEAPON,
+  underWeaponProblem,
+} from '../../../../packages/canonical-data/src/weapon-mods';
 
 /**
  * A character handed over by the character generator (apps/generator, «В KADAT VTT»). The
@@ -54,6 +60,8 @@ export interface GeneratorCharacter {
     readonly pattern?: string;
     readonly quality?: string;
     readonly underbarrel?: string;
+    /** «Подствольное оружие» (F45): the weapon under the barrel and its attachments. */
+    readonly underWeapon?: { readonly ref: string; readonly mods?: readonly string[] };
     readonly cartridge?: string;
     readonly magSource?: string;
   }[];
@@ -145,6 +153,7 @@ export function characterFromGenerator(g: GeneratorCharacter, id: string): Chara
     pattern?: string;
     quality?: 'Низкое' | 'Обычное' | 'Хорошее' | 'Лучшее';
     underbarrel?: string;
+    underWeapon?: { ref: string; mods?: readonly string[] };
     cartridge?: string;
     magSource?: string;
   }[] = [];
@@ -192,6 +201,11 @@ export function characterFromGenerator(g: GeneratorCharacter, id: string): Chara
       typeof w?.underbarrel === 'string' && underbarrelLauncher(w.underbarrel)
         ? w.underbarrel
         : undefined;
+    // «Подствольное оружие» (F45): carried only with the attachment and only when the weapon
+    // under the barrel is allowed by the row; otherwise reported, never swapped or repaired.
+    const under = importUnderWeapon(w?.underWeapon, mods);
+    if (under.problem) unmatched.push(`${String(w?.name ?? '?')} (${under.problem})`);
+    const underChoice = under.choice;
     try {
       if (!base) throw new Error('нет в Арсенале');
       workshop(base, {
@@ -199,6 +213,7 @@ export function characterFromGenerator(g: GeneratorCharacter, id: string): Chara
         ...(pattern ? { pattern } : {}),
         ...(quality ? { quality } : {}),
         ...(cartridge ? { cartridge } : {}),
+        ...(underChoice ? { underWeapon: underChoice } : {}),
       });
       weapons.push({
         name: String(w.name || base.name).slice(0, 200),
@@ -208,6 +223,7 @@ export function characterFromGenerator(g: GeneratorCharacter, id: string): Chara
         ...(pattern ? { pattern } : {}),
         ...(quality ? { quality } : {}),
         ...(underbarrel ? { underbarrel } : {}),
+        ...(underChoice ? { underWeapon: underChoice } : {}),
         ...(cartridge ? { cartridge } : {}),
         ...(magSource ? { magSource } : {}),
       });
@@ -349,4 +365,29 @@ export function removeFromGeneratorOutbox(name: string) {
   } catch {
     /* the outbox is a convenience; nothing to do */
   }
+}
+
+/** The weapon under the barrel of a generator build (F45): kept as given, or the reason not. */
+function importUnderWeapon(
+  raw: unknown,
+  mods: readonly string[],
+): { choice?: { ref: string; mods?: readonly string[] }; problem?: string } {
+  if (raw === undefined) return {};
+  const v = raw as { ref?: unknown; mods?: unknown };
+  const ref = typeof v?.ref === 'string' ? v.ref : null;
+  const under = Array.isArray(v?.mods)
+    ? (v.mods as unknown[]).filter((m): m is string => typeof m === 'string').slice(0, 4)
+    : [];
+  const base = ref ? weaponById(ref) : undefined;
+  const why = !mods.includes(UNDERBARREL_WEAPON)
+    ? `без «${UNDERBARREL_WEAPON}»`
+    : !base
+      ? 'нет в Арсенале'
+      : (underWeaponProblem(base, under) ??
+        (weaponProblem(base) || !underWeapon({ ref: base.id, mods: under })
+          ? 'не годится для боя'
+          : null));
+  return why
+    ? { problem: `оружие под стволом не перенесено: ${why}` }
+    : { choice: { ref: base!.id, ...(under.length ? { mods: under } : {}) } };
 }

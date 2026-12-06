@@ -9,7 +9,7 @@
   const U = window.KadatUI;
   const esc = U.escape;
   const KEY = 'kadat.workshop.v1';
-  const state = { query: '', cat: 'all', sub: '', baseId: null, pattern: '', quality: 'Обычное', cartridge: '', underbarrel: '', magSource: '', mods: [], mounts: {}, name: '', saved: [] };
+  const state = { query: '', cat: 'all', sub: '', baseId: null, pattern: '', quality: 'Обычное', cartridge: '', underbarrel: '', underRef: '', underCompact: false, magSource: '', mods: [], mounts: {}, name: '', saved: [] };
   const refs = {};
 
   function load() {
@@ -173,8 +173,40 @@
         : ''
     }${cmp.added.length ? `<p class="small-note">Добавлено: ${esc(cmp.added.join(', '))}</p>` : ''}${cmp.removed.length ? `<p class="small-note">Убрано: ${esc(cmp.removed.join(', '))}</p>` : ''}${cmp.open.length ? `<p class="small-note">Не в расчёте: ${esc(cmp.open.join('; '))}</p>` : ''}</div>`;
   }
+  // «Подствольное оружие» (F45, строка 45): оружие под стволом — пистолет любой, ОС только с
+  // «Компактной версией»; второй профиль и масса «1+масса оружия» — общим модулем правил.
+  const underOn = (mods = fullMods()) => mods.includes(W.under.name);
+  const underChoice = (mods) =>
+    state.underRef && underOn(mods)
+      ? { ref: state.underRef, ...(state.underCompact ? { mods: [W.under.compact] } : {}) }
+      : null;
+  const underProblem = () => {
+    const c = underChoice();
+    return c ? W.under.problem(c.ref, c.mods ?? []) : null;
+  };
   const buildWith = (base, mods) =>
-    W.build(base, mods, state.pattern || null, state.quality, state.cartridge || null);
+    W.build(base, mods, state.pattern || null, state.quality, state.cartridge || null, underProblem() ? null : underChoice(mods));
+  function underBlock() {
+    if (!underOn()) return '';
+    const list = W.under.candidates();
+    const opt = (cls, title) =>
+      `<optgroup label="${esc(title)}">${list
+        .filter((w) => w.weaponClass === cls)
+        .map((w) => `<option value="${esc(w.id)}"${w.id === state.underRef ? ' selected' : ''}>${esc(w.name)}</option>`)
+        .join('')}</optgroup>`;
+    const problem = underProblem();
+    return `<fieldset class="workshop-under"><legend>${esc(W.under.name)}</legend>
+      <label>Оружие под стволом<select id="ws-under-ref"><option value="">— не выбрано —</option>${opt('П', 'Пистолеты (можно полноразмерные)')}${opt('ОС', 'ОС (только компактная версия)')}</select></label>
+      <label class="check-row"><input type="checkbox" id="ws-under-compact"${state.underCompact ? ' checked' : ''}><span>${esc(W.under.compact)}</span></label>
+      ${problem ? `<p class="message error" id="ws-under-problem">${esc(problem)}</p>` : ''}
+      <p class="small-note">Огонь только раздельно: свой магазин и перезарядка; одновременно — лишь с Комби-спуском (не реализован).</p></fieldset>`;
+  }
+  function underProfile() {
+    const c = underChoice();
+    if (!c || underProblem()) return '';
+    const w = W.under.build(c);
+    return w ? `<h4>Второй профиль: ${esc(W.weaponById(c.ref)?.name ?? c.ref)}${c.mods ? ` (${esc(c.mods.join(', '))})` : ''}</h4>${profile(w)}` : '';
+  }
 
   // Точки «Универсального крепления» (каталог, строка 8): по одному модулю на точку, не более
   // четырёх; что куда ставится — W.mounts.pointsOf по каталогу. Дубликаты «Омни-прицела»
@@ -456,7 +488,7 @@
               .map((g) => `<option value="${esc(g.id)}"${g.id === state.underbarrel ? ' selected' : ''}>${esc(g.name)}</option>`)
               .join('')}</select></label>`
           : ''
-      }`
+      }${underBlock()}`
           : ''
       }`;
     // Список каталога не прыгает наверх после выбора; фокус остаётся на выбранной строке.
@@ -467,12 +499,12 @@
       state.focus = '';
     }
     refs.summary.innerHTML = built
-      ? `<span class="card-eyebrow">ИТОГОВЫЙ ПРОФИЛЬ</span><h3>${esc(state.name || base.name)}</h3>${state.change ? changeTable(state.change) : ''}${profile(built.weapon)}${powerTable(base, built)}
+      ? `<span class="card-eyebrow">ИТОГОВЫЙ ПРОФИЛЬ</span><h3>${esc(state.name || base.name)}</h3>${state.change ? changeTable(state.change) : ''}${profile(built.weapon)}${powerTable(base, built)}${underProfile()}
         ${built.combat.length ? `<h4>В бою</h4><div class="tags">${U.tags(built.combat.map(effectText))}</div>` : ''}
         ${built.sling ? '<p class="small-note">На цепи: выбитое оружие повисает (возврат за СД).</p>' : ''}
         ${built.notes.length ? `<h4>Заметки</h4><ul class="workshop-notes">${built.notes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
         ${built.open.length ? `<div class="message warning"><strong>Пока не в расчёте (ждёт решения автора):</strong><ul>${built.open.map((o) => `<li>${esc(o.item)}: ${esc(o.what)}</li>`).join('')}</ul></div>` : ''}
-        <button type="button" id="ws-save"${M.omniDuplicates(fullMods()).length ? ' disabled title="Снимите дубликаты омни-прицела"' : ''}>Сохранить в оружейную</button>`
+        <button type="button" id="ws-save"${M.omniDuplicates(fullMods()).length ? ' disabled title="Снимите дубликаты омни-прицела"' : underProblem() ? ' disabled title="Оружие под стволом не подходит"' : ''}>Сохранить в оружейную</button>`
       : error
         ? `<div class="message error">${esc(error)}</div>`
         : '<p class="muted">Выберите базовое оружие.</p>';
@@ -480,7 +512,7 @@
       state.saved
         .map(
           (s, i) =>
-            `<article class="workshop-saved"><div><strong>${esc(s.name)}</strong><br><small>${esc(W.weaponById(s.ref)?.name ?? s.ref)}${s.quality ? ` · ${esc(s.quality)}` : ''}${s.cartridge ? ` · ${esc(s.cartridge.split(':').slice(1).join(':'))}` : ''}${s.pattern ? ` · паттерн ${esc(s.pattern.split(':').slice(1).join(':'))}` : ''}${s.mods.length ? ` · ${esc(s.mods.join(', '))}` : ''}${s.magSource ? ` · питание ускорителя: ${esc(W.mag.sources().find((x) => x.id === s.magSource)?.name ?? s.magSource)}` : ''}${s.mounts ? ` · ${esc(M.points.filter((p) => s.mounts[p]).map((p) => `${M.names[p]}: ${s.mounts[p]}`).join(', '))}` : ''}</small></div><div><button type="button" class="quiet" data-ws-edit="${i}">Изменить</button><button type="button" class="quiet" data-ws-remove="${i}">Убрать</button></div></article>`,
+            `<article class="workshop-saved"><div><strong>${esc(s.name)}</strong><br><small>${esc(W.weaponById(s.ref)?.name ?? s.ref)}${s.quality ? ` · ${esc(s.quality)}` : ''}${s.cartridge ? ` · ${esc(s.cartridge.split(':').slice(1).join(':'))}` : ''}${s.pattern ? ` · паттерн ${esc(s.pattern.split(':').slice(1).join(':'))}` : ''}${s.mods.length ? ` · ${esc(s.mods.join(', '))}` : ''}${s.underWeapon ? ` · под стволом: ${esc(W.weaponById(s.underWeapon.ref)?.name ?? s.underWeapon.ref)}${s.underWeapon.mods ? ' (компакт.)' : ''}` : ''}${s.magSource ? ` · питание ускорителя: ${esc(W.mag.sources().find((x) => x.id === s.magSource)?.name ?? s.magSource)}` : ''}${s.mounts ? ` · ${esc(M.points.filter((p) => s.mounts[p]).map((p) => `${M.names[p]}: ${s.mounts[p]}`).join(', '))}` : ''}</small></div><div><button type="button" class="quiet" data-ws-edit="${i}">Изменить</button><button type="button" class="quiet" data-ws-remove="${i}">Убрать</button></div></article>`,
         )
         .join('') || '<p class="muted">Пусто.</p>'
     }${savedCompare()}`;
@@ -494,7 +526,7 @@
     if (!base) return { error: `нет в Арсенале: ${s.ref}` };
     try {
       return {
-        built: W.build(base, [...s.mods], s.pattern ?? null, s.quality ?? 'Обычное', s.cartridge ?? null),
+        built: W.build(base, [...s.mods], s.pattern ?? null, s.quality ?? 'Обычное', s.cartridge ?? null, s.underWeapon ?? null),
         base,
       };
     } catch (e) {
@@ -606,6 +638,13 @@
       else if (e.target.id === 'ws-quality') state.quality = e.target.value;
       else if (e.target.id === 'ws-cartridge') state.cartridge = e.target.value;
       else if (e.target.id === 'ws-underbarrel') state.underbarrel = e.target.value;
+      else if (e.target.id === 'ws-under-ref') {
+        state.underRef = e.target.value;
+        state.change = null;
+      } else if (e.target.id === 'ws-under-compact') {
+        state.underCompact = e.target.checked;
+        state.change = null;
+      }
       else if (e.target.id === 'ws-mag-source') state.magSource = e.target.value;
       else if (e.target.dataset.wsMod) {
         const name = e.target.dataset.wsMod;
@@ -674,6 +713,8 @@
         state.quality = 'Обычное';
         state.cartridge = '';
         state.underbarrel = '';
+        state.underRef = '';
+        state.underCompact = false;
         state.magSource = '';
         state.mods = [];
         state.mounts = {};
@@ -691,7 +732,8 @@
         });
       } else if (b.id === 'ws-save') {
         const base = W.weaponById(state.baseId);
-        if (M.omniDuplicates(fullMods()).length) return;
+        if (M.omniDuplicates(fullMods()).length || underProblem()) return;
+        const under = underChoice();
         const mounts = Object.fromEntries(M.points.filter((p) => state.mounts[p]).map((p) => [p, state.mounts[p]]));
         state.saved.push({
           name: state.name.trim() || base.name,
@@ -704,6 +746,7 @@
           ...(state.underbarrel && (fullMods().includes('Подствольный гранатомёт') || state.pattern === 'Лаз:Аккатран')
             ? { underbarrel: state.underbarrel }
             : {}),
+          ...(under ? { underWeapon: under } : {}),
           ...(state.magSource && fullMods().includes(W.mag.name) ? { magSource: state.magSource } : {}),
         });
         persist();
@@ -731,6 +774,8 @@
           quality: s.quality ?? 'Обычное',
           cartridge: s.cartridge ?? '',
           underbarrel: s.underbarrel ?? '',
+          underRef: typeof s.underWeapon?.ref === 'string' ? s.underWeapon.ref : '',
+          underCompact: Array.isArray(s.underWeapon?.mods) && s.underWeapon.mods.includes(W.under.compact),
           magSource: typeof s.magSource === 'string' && s.mods.includes(W.mag.name) ? s.magSource : '',
           name: s.name,
           query: W.weaponById(s.ref)?.name ?? '',
@@ -760,6 +805,7 @@
       ...(s.quality ? { quality: s.quality } : {}),
       ...(s.cartridge ? { cartridge: s.cartridge } : {}),
       ...(s.underbarrel ? { underbarrel: s.underbarrel } : {}),
+      ...(s.underWeapon ? { underWeapon: { ref: s.underWeapon.ref, ...(s.underWeapon.mods ? { mods: [...s.underWeapon.mods] } : {}) } } : {}),
       ...(s.magSource ? { magSource: s.magSource } : {}),
     }));
 })();

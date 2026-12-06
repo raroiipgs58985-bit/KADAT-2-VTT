@@ -25,6 +25,7 @@ import { characterFromProfile } from './character-file';
 import {
   arsenal as arsenalData,
   underbarrelLauncher,
+  underWeapon,
   weaponById,
   withAmmo,
   workshop,
@@ -140,8 +141,31 @@ export function battleWeapons(b: Battle, owner?: ActorId): BattleWeapon[] {
         w.underbarrel
           ? underbarrelLauncher(w.underbarrel)
           : null;
-      if (!ub) return [entry];
       const ubId = `${weaponId}:ub`;
+      // «Подствольное оружие» (F45): the weapon under the barrel — its own profile, magazine
+      // and properties; fired separately from the same hands (as the launcher, ruling 197).
+      const under =
+        !ub && w.mods?.includes('Подствольное оружие') ? underWeapon(w.underWeapon) : null;
+      if (under)
+        return [
+          entry,
+          {
+            id: ubId,
+            owner: entry.owner,
+            name: `${w.name} — подствольное: ${weaponById(w.underWeapon!.ref)?.name ?? '?'}`,
+            arsenal: under,
+            capacity: under.magazine ?? null,
+            sling: false,
+            count: 1,
+            spares: null,
+            combat: w.underWeapon!.mods?.length
+              ? workshop(weaponById(w.underWeapon!.ref)!, { mods: w.underWeapon!.mods }).combat
+              : [],
+            powerModes: [],
+            mountedOn: weaponId,
+          },
+        ];
+      if (!ub) return [entry];
       return [
         entry,
         {

@@ -79,6 +79,12 @@ export interface CharacterDocument {
     /** Grenade loaded in the «Подствольный гранатомёт» (ruling 197): its Arsenal ID. */
     readonly underbarrel?: string;
     /**
+     * «Подствольное оружие» (F45): the weapon under the barrel — its Arsenal ID and its
+     * attachments («Компактная версия» only). A second profile with its own magazine; only with
+     * the attachment in `mods`.
+     */
+    readonly underWeapon?: { readonly ref: string; readonly mods?: readonly string[] };
+    /**
      * Power source connected to «Маг-ускорение» (author, 2026-12-04): `sheet:name` of a lasgun
      * battery or power pack; only with the accelerator in `mods`. Absent — none connected (in
      * battle only «Выкл.»). The source is full at the start of a battle.
@@ -282,6 +288,16 @@ export function characterProblems(c: CharacterDocument): string[] {
         !(w.mounts === undefined || validMounts(w.mounts, w.mods)) ||
         !(w.pattern === undefined || text(w.pattern, L.maxItemText)) ||
         !(w.underbarrel === undefined || text(w.underbarrel, L.maxItemText)) ||
+        !(
+          w.underWeapon === undefined ||
+          (typeof w.underWeapon === 'object' &&
+            w.underWeapon !== null &&
+            text(w.underWeapon.ref, L.maxItemText) &&
+            (w.underWeapon.mods === undefined ||
+              (Array.isArray(w.underWeapon.mods) &&
+                w.underWeapon.mods.length <= 4 &&
+                w.underWeapon.mods.every((m: unknown) => text(m, L.maxItemText)))))
+        ) ||
         !(w.cartridge === undefined || text(w.cartridge, L.maxItemText)) ||
         !(
           w.magSource === undefined ||

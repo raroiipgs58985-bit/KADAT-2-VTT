@@ -351,7 +351,16 @@ export const ATTACHMENT_RULES: Readonly<Record<string, ModRule>> = {
     ops: [n('50 м, 1/-/-, маг 1, перезарядка 1 ОД, «Навесное»; урон и свойства — от гранаты.')],
   },
   'Подствольный одиночный выстрел': { fits: cls('П'), ops: [], open: 'второй профиль оружия' },
-  'Подствольное оружие': { fits: cls('ОС'), ops: [], open: 'второй профиль оружия' },
+  // F45 (решение автора 2026-12-06): второе оружие под стволом — свой профиль, магазин и
+  // свойства из записи Арсенала; огонь только раздельно (Комби-спуск не реализован).
+  'Подствольное оружие': {
+    fits: cls('ОС'),
+    ops: [
+      n(
+        'Второй профиль — по оружию под стволом; огонь только раздельно (одновременно — лишь с Комби-спуском).',
+      ),
+    ],
+  },
   'Сошки или тренога': {
     fits: cls('ОС', 'ТО', 'СТ'),
     ops: [n('Закреплено на ровной поверхности; сектор огня 90° (сошки) или 180° (тренога).')],
@@ -458,6 +467,29 @@ export const ATTACHMENT_RULES: Readonly<Record<string, ModRule>> = {
     ops: [c({ kind: 'resonator' }), n('Расход энергии на атаку ×5.')],
   },
 };
+
+/** «Подствольное оружие» (Арсенал, «Дополнения к оружию», строка 45). */
+export const UNDERBARREL_WEAPON = 'Подствольное оружие';
+/** The only attachment the weapon under the barrel takes (F45: «Компактное»). */
+export const UNDER_COMPACT = 'Компактная версия';
+/**
+ * Why a weapon cannot go under the barrel (F45), or null: «ОС оружие должно иметь модификацию
+ * Компактное, Пистолеты можно устанавливать полноразмерные». Other classes and other
+ * attachments on the weapon under the barrel are not in the row — refused, not guessed.
+ */
+export function underWeaponProblem(
+  w: Pick<ArsenalWeapon, 'name' | 'weaponClass'>,
+  mods: readonly string[] = [],
+): string | null {
+  const other = mods.filter((m) => m !== UNDER_COMPACT);
+  if (other.length) return `Под стволом — только «${UNDER_COMPACT}» (не ${other.join(', ')})`;
+  if (w.weaponClass === 'П') return null;
+  if (w.weaponClass === 'ОС')
+    return mods.includes(UNDER_COMPACT)
+      ? null
+      : `«${w.name}»: ОС под стволом — только с «${UNDER_COMPACT}»`;
+  return `«${w.name}»: под ствол ставится пистолет или компактное ОС`;
+}
 
 /** The rule of an attachment; unknown ones fit nothing. */
 export function attachmentRule(a: Pick<ArsenalAttachment, 'name'>): ModRule {
@@ -693,6 +725,8 @@ export function buildWeapon(
   quality: Quality = 'Обычное',
   /** Loaded ammunition (battery or shell, `ammunitionId`, ruling 202). */
   cartridge?: string | null,
+  /** «Подствольное оружие» (F45): the built weapon under the barrel — its mass is added. */
+  under?: ArsenalWeapon | null,
 ): WorkshopResult {
   let w: ArsenalWeapon = base;
   const combat: CombatEffect[] = [],
@@ -770,6 +804,18 @@ export function buildWeapon(
     if (rule.capacity) w = { ...w, magazine: rule.capacity(base) };
     if (rule.open) open.push({ item: a.name, what: rule.open });
     if (a.restriction) notes.push(`${a.name}: ${a.restriction}.`);
+  }
+  // «Подствольное оружие» (F45, масса «1+масса оружия»): итог — масса сборки + 1 + масса
+  // оружия под стволом (его собственная сборка); без выбранного оружия — остаток, не догадка.
+  if (mods.includes(UNDERBARREL_WEAPON)) {
+    if (under?.mass.kg != null) apply(UNDERBARREL_WEAPON, { op: 'mass', add: 1 + under.mass.kg });
+    else
+      open.push({
+        item: UNDERBARREL_WEAPON,
+        what: under
+          ? `масса «1+масса оружия»: у «${under.name}» нет массы в Арсенале`
+          : 'масса «1+масса оружия»: оружие под стволом не выбрано',
+      });
   }
   w = withDamageText(w);
   return { weapon: w, combat, notes, open, sling, rarity };
