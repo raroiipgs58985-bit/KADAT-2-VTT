@@ -79,7 +79,9 @@ describe('weapon workshop (ruling 194)', () => {
     expect(() => buildWeapon(arsenal, lasgun, ['Моно-заточка'])).toThrow(/не подходит/);
     const r = buildWeapon(arsenal, lasgun, ['Гамма-сердечник']);
     expect(r.weapon.penetration).toBe(3);
-    expect(r.open.map((o) => o.item)).toEqual(['Гамма-сердечник']);
+    // «Незримое» is no longer open: ruling 213 makes it a combat effect.
+    expect(r.open).toEqual([]);
+    expect(r.combat).toContainEqual({ kind: 'unseen' });
   });
   it('the battle takes the built profile and the chain', () => {
     const b = scene(['Компактная версия', 'Цепь']);

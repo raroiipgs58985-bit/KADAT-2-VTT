@@ -60,6 +60,12 @@ export type CombatEffect =
   | { readonly kind: 'bio-resonator' }
   /** «Резонатор»: after an aim, hits ignore the target's ОБ (not implants), «Деструктор (2)». */
   | { readonly kind: 'resonator' }
+  /**
+   * «Незримое» (Гамма-сердечник, ruling 213): by the result of the shooter's Скрытность for
+   * this target — not detected: the target may dodge with the usual −30 for an unseen attacker
+   * (once); detected: no such penalty.
+   */
+  | { readonly kind: 'unseen' }
   /** «Аварийные клапаны»: an overheat is vented (charges a fight): ½ damage in a 30°/5 m cone. */
   | { readonly kind: 'vents'; readonly charges: number }
   /** A stock folded and unfolded for the Free Action; folded — this to НС. */
@@ -247,8 +253,9 @@ export const ATTACHMENT_RULES: Readonly<Record<string, ModRule>> = {
       { op: 'add', raw: 'Ненадёжное', ifHas: 'Перегрев' },
       { op: 'add', raw: 'Перегрев', unlessHas: 'Перегрев' },
       n('Расход энергии во всех режимах ×2.'),
+      // «Атаки оружия становятся Незримыми, когда стрелок не виден для жертвы» (решение 213).
+      c({ kind: 'unseen' }),
     ],
-    open: 'Незримое, когда стрелок не виден',
   },
   'Насадка-фокусировщик': {
     fits: (w) => isRanged(w) && (w.sheet === 'Плазма' || has(w, 'Мельта')),

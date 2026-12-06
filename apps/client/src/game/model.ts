@@ -228,6 +228,13 @@ export interface Battle {
    * chose then stays recorded in the command and is used as it was.
    */
   consequenceRule?: 'eyes-head-joints-torso';
+  /**
+   * «Незримое» of «Гамма-сердечник» (ruling 213): 'stealth-result' — when the target dodges,
+   * the GM enters the result of the shooter's Скрытность for it (not detected — the usual −30
+   * for an unseen attacker, once; detected — none). Absent only in a battle repeated from a
+   * replay saved before that ruling: the dodge goes as recorded, without the question.
+   */
+  unseenRule?: 'stealth-result';
   hp: Record<ActorId, number>;
   ammo: Record<WeaponId, number | null>;
   /** Weapons knocked out of the hand lying on the map (ruling 108), centre in metres. */
@@ -319,6 +326,7 @@ export function createBattle(
     snapshots: emptySnapshotStore(),
     reactionRule: 'own-turn',
     consequenceRule: 'eyes-head-joints-torso',
+    unseenRule: 'stealth-result',
     hp,
     ammo: {},
     log: [],

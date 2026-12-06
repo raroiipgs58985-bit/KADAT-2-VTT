@@ -1028,6 +1028,37 @@ export function partialOf(b: Battle, id: ActorId) {
 }
 
 /**
+ * «Незримое» of «Гамма-сердечник» (ruling 213): the condition is the result of the shooter's
+ * Скрытность for this target, as the GM states it (the VTT has no Скрытность yet; nothing is
+ * rolled here and line of sight is not consulted). Not detected — the dodge has the usual −30
+ * for an unseen attacker, once; detected — no such penalty. Asked only when the target dodges.
+ */
+function unseenDodge(
+  b: Battle,
+  command: AttackCommand,
+  weapon: BattleWeapon,
+): { id: string; value: number; reason: string }[] {
+  if (b.unseenRule !== 'stealth-result') return [];
+  if (!weapon.combat.some((e) => e.kind === 'unseen')) return [];
+  const detected = ask(command, {
+    key: `unseen:${command.target}`,
+    text: `«Незримое» (${weapon.name}): по результату Скрытности — обнаружил ли ${actorName(b, command.target)} стрелка (${actorName(b, command.actor)})? Если нет — уклонение с −30 за невидимого атакующего (решение 213).`,
+    options: [
+      { label: 'Обнаружил — без штрафа', value: 1 },
+      { label: 'Не обнаружил — уклонение −30', value: 0 },
+    ],
+  });
+  return detected
+    ? []
+    : [
+        {
+          id: `${command.id}:unseen`,
+          value: -30,
+          reason: 'Незримое: стрелок не обнаружен (результат Скрытности)',
+        },
+      ];
+}
+/**
  * Context of the target's reaction with its skill (ruling 49): the skill bonus is added;
  * without the skill the GM chooses the penalty (asked once per attack).
  */
@@ -4888,12 +4919,8 @@ function resolveAttack(
             ? {
                 dodge: {
                   id: `${command.id}:dodge`,
-                  context: reactionContext(
-                    b,
-                    state,
-                    command,
-                    'Уклонение',
-                    lasPenalty
+                  context: reactionContext(b, state, command, 'Уклонение', [
+                    ...(lasPenalty
                       ? [
                           {
                             id: `${command.id}:las-expert`,
@@ -4901,8 +4928,9 @@ function resolveAttack(
                             reason: 'Знаток Лаз-оружия',
                           },
                         ]
-                      : [],
-                  ),
+                      : []),
+                    ...unseenDodge(b, command, selected),
+                  ]),
                 },
               }
             : {}),
