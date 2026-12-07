@@ -367,6 +367,32 @@ export function describeEntry(
               : 'промах'
           }.`
         : '';
+      // F53 «Модуль одного выстрела» (решение 215): the module's own НС test after the blow.
+      const shot = (
+        a.result as {
+          oneShot?: {
+            hits?: { location: string; finalDamage: number }[];
+            reaction?: 'declined' | { cancelledHits?: number } | null;
+            targetDown?: boolean;
+            attack?: { check?: { rawRoll: number; outcome: string } };
+          };
+        }
+      ).oneShot;
+      const shotText = shot?.targetDown
+        ? ` Модуль одного выстрела (СД): цель уже выбыла — ${
+            shot.attack?.check?.outcome === 'success' ? 'попадание' : 'промах'
+          } без урона; СД и патрон потрачены.`
+        : shot
+          ? ` Модуль одного выстрела (СД): ${
+              shot.hits?.length
+                ? shot.hits
+                    .map((h) => `${locationName(h.location)} — урон ${h.finalDamage}`)
+                    .join('; ')
+                : typeof shot.reaction === 'object' && shot.reaction?.cancelledHits
+                  ? 'цель уклонилась'
+                  : 'промах'
+            }.`
+          : '';
       const counterText = (a.command as { counter?: string }).counter ? 'Контратака. ' : '';
       const extra = a.result as {
         grappled?: boolean;
@@ -513,7 +539,7 @@ export function describeEntry(
             : `Выстрела нет. Урон в руку (${locationName(heat.location ?? '')}): ${String(heat.finalDamage)} ран. Оружие остывает раунд.`,
           tone: 'warning',
         };
-      const summary = `${counterText}${summary0}${secondText}${supText}`;
+      const summary = `${counterText}${summary0}${secondText}${shotText}${supText}`;
       return {
         ...base,
         title: `${name(a.command.actor)} → ${name(a.command.target)} (${weapon})`,

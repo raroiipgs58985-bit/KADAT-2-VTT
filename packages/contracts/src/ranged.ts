@@ -57,6 +57,12 @@ export interface RangedAttackRequest extends ActionRequest {
    * the talent «Парное оружие (Стрелковое)». The second weapon's shot names `primaryId`.
    */
   readonly dualWield?: { readonly primaryId?: string };
+  /**
+   * «Модуль одного выстрела» (Арсенал, «Дополнения к оружию», строка 53; решение автора 215):
+   * the built-in pistol fired for the turn's Free Action with the melee attack `primaryId` of
+   * this turn — no ОД, not a new attack; a test of its own (НС).
+   */
+  readonly oneShotModule?: { readonly primaryId: string };
 }
 
 export interface HitLocationResult {

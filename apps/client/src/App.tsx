@@ -20,6 +20,7 @@ import {
   dropWeapon,
   pickUpWeapon,
   poweredWeapon,
+  oneShotLoaded,
   deployShield,
   removeBarricade,
   toggleStock,
@@ -187,6 +188,7 @@ function attackCommandFrom(
       return m ? { mode: m } : {};
     })(),
     ...(form.flechettes ? { flechettes: true } : {}),
+    ...(form.oneShot && oneShotLoaded(battle, form.weapon) ? { oneShot: true } : {}),
     ...(form.power &&
     (weaponOf(battle, form.weapon)?.powerModes.some((p) => p.name === form.power) ||
       (form.power === MAG_OFF && weaponOf(battle, form.weapon)?.mag))

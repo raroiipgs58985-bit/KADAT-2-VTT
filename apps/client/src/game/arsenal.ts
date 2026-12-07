@@ -7,6 +7,8 @@ import type {
 
 import {
   buildWeapon,
+  oneShotPistolProblem,
+  oneShotProfile,
   underWeaponProblem,
   type Quality,
   type WorkshopResult,
@@ -468,6 +470,15 @@ export function workshop(
   );
   byChoice.set(key, result);
   return result;
+}
+
+/**
+ * The pistol built into «Модуль одного выстрела» (F53, решение 215): the chosen bolt or stub
+ * pistol with the module's 1/-/-, magazine 1, reload 2 ОД; null — not in the Arsenal or not one.
+ */
+export function oneShotWeapon(ref: string | undefined): ArsenalWeapon | null {
+  const pistol = ref ? weaponById(ref) : undefined;
+  return pistol && !oneShotPistolProblem(pistol) ? oneShotProfile(pistol) : null;
 }
 
 /** The weapon under the barrel of «Подствольное оружие» (F45): an Arsenal ID and its mods. */

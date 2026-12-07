@@ -9,7 +9,7 @@
   const U = window.KadatUI;
   const esc = U.escape;
   const KEY = 'kadat.workshop.v1';
-  const state = { query: '', cat: 'all', sub: '', baseId: null, pattern: '', quality: 'Обычное', cartridge: '', underbarrel: '', underRef: '', underCompact: false, magSource: '', mods: [], mounts: {}, name: '', saved: [] };
+  const state = { query: '', cat: 'all', sub: '', baseId: null, pattern: '', quality: 'Обычное', cartridge: '', underbarrel: '', underRef: '', underCompact: false, oneShotRef: '', magSource: '', mods: [], mounts: {}, name: '', saved: [] };
   const refs = {};
 
   function load() {
@@ -200,6 +200,26 @@
       <label class="check-row"><input type="checkbox" id="ws-under-compact"${state.underCompact ? ' checked' : ''}><span>${esc(W.under.compact)}</span></label>
       ${problem ? `<p class="message error" id="ws-under-problem">${esc(problem)}</p>` : ''}
       <p class="small-note">Огонь только раздельно: свой магазин и перезарядка; одновременно — лишь с Комби-спуском (не реализован).</p></fieldset>`;
+  }
+  // «Модуль одного выстрела» (F53, строка 53): встроенный болт- или стаб-пистолет с профилем
+  // 1/-/-, маг 1, пер. 2 ОД; масса модуля 1 кг уже в итоге сборки.
+  const oneShotOn = (mods = fullMods()) => mods.includes(W.oneShot.name);
+  function oneShotBlock() {
+    if (!oneShotOn()) return '';
+    const list = W.oneShot.candidates();
+    const group = (sheet, title) =>
+      `<optgroup label="${esc(title)}">${list
+        .filter((w) => w.sheet === sheet)
+        .map((w) => `<option value="${esc(w.id)}"${w.id === state.oneShotRef ? ' selected' : ''}>${esc(w.name)}</option>`)
+        .join('')}</optgroup>`;
+    return `<fieldset class="workshop-one-shot"><legend>${esc(W.oneShot.name)}</legend>
+      <label>Встроенный пистолет<select id="ws-one-shot"><option value="">— не выбран —</option>${group('Болт', 'Болт-пистолеты')}${group('Стаб и РПУ', 'Стаб-пистолеты')}</select></label>
+      <p class="small-note">За СД вместе с атакой этим оружием — отдельный тест НС (без поправок дистанции и прицелов) или обычный выстрел из пистолета. Перезарядка 2 ОД.</p></fieldset>`;
+  }
+  function oneShotProfile() {
+    if (!oneShotOn() || !state.oneShotRef) return '';
+    const w = W.oneShot.build(state.oneShotRef);
+    return w ? `<h4>Модуль одного выстрела: ${esc(W.weaponById(state.oneShotRef)?.name ?? state.oneShotRef)}</h4>${profile(w)}` : '';
   }
   function underProfile() {
     const c = underChoice();
@@ -488,7 +508,7 @@
               .map((g) => `<option value="${esc(g.id)}"${g.id === state.underbarrel ? ' selected' : ''}>${esc(g.name)}</option>`)
               .join('')}</select></label>`
           : ''
-      }${underBlock()}`
+      }${underBlock()}${oneShotBlock()}`
           : ''
       }`;
     // Список каталога не прыгает наверх после выбора; фокус остаётся на выбранной строке.
@@ -499,7 +519,7 @@
       state.focus = '';
     }
     refs.summary.innerHTML = built
-      ? `<span class="card-eyebrow">ИТОГОВЫЙ ПРОФИЛЬ</span><h3>${esc(state.name || base.name)}</h3>${state.change ? changeTable(state.change) : ''}${profile(built.weapon)}${powerTable(base, built)}${underProfile()}
+      ? `<span class="card-eyebrow">ИТОГОВЫЙ ПРОФИЛЬ</span><h3>${esc(state.name || base.name)}</h3>${state.change ? changeTable(state.change) : ''}${profile(built.weapon)}${powerTable(base, built)}${underProfile()}${oneShotProfile()}
         ${built.combat.length ? `<h4>В бою</h4><div class="tags">${U.tags(built.combat.map(effectText))}</div>` : ''}
         ${built.sling ? '<p class="small-note">На цепи: выбитое оружие повисает (возврат за СД).</p>' : ''}
         ${built.notes.length ? `<h4>Заметки</h4><ul class="workshop-notes">${built.notes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
@@ -512,7 +532,7 @@
       state.saved
         .map(
           (s, i) =>
-            `<article class="workshop-saved"><div><strong>${esc(s.name)}</strong><br><small>${esc(W.weaponById(s.ref)?.name ?? s.ref)}${s.quality ? ` · ${esc(s.quality)}` : ''}${s.cartridge ? ` · ${esc(s.cartridge.split(':').slice(1).join(':'))}` : ''}${s.pattern ? ` · паттерн ${esc(s.pattern.split(':').slice(1).join(':'))}` : ''}${s.mods.length ? ` · ${esc(s.mods.join(', '))}` : ''}${s.underWeapon ? ` · под стволом: ${esc(W.weaponById(s.underWeapon.ref)?.name ?? s.underWeapon.ref)}${s.underWeapon.mods ? ' (компакт.)' : ''}` : ''}${s.magSource ? ` · питание ускорителя: ${esc(W.mag.sources().find((x) => x.id === s.magSource)?.name ?? s.magSource)}` : ''}${s.mounts ? ` · ${esc(M.points.filter((p) => s.mounts[p]).map((p) => `${M.names[p]}: ${s.mounts[p]}`).join(', '))}` : ''}</small></div><div><button type="button" class="quiet" data-ws-edit="${i}">Изменить</button><button type="button" class="quiet" data-ws-remove="${i}">Убрать</button></div></article>`,
+            `<article class="workshop-saved"><div><strong>${esc(s.name)}</strong><br><small>${esc(W.weaponById(s.ref)?.name ?? s.ref)}${s.quality ? ` · ${esc(s.quality)}` : ''}${s.cartridge ? ` · ${esc(s.cartridge.split(':').slice(1).join(':'))}` : ''}${s.pattern ? ` · паттерн ${esc(s.pattern.split(':').slice(1).join(':'))}` : ''}${s.mods.length ? ` · ${esc(s.mods.join(', '))}` : ''}${s.oneShotPistol ? ` · модуль: ${esc(W.weaponById(s.oneShotPistol)?.name ?? s.oneShotPistol)}` : ''}${s.underWeapon ? ` · под стволом: ${esc(W.weaponById(s.underWeapon.ref)?.name ?? s.underWeapon.ref)}${s.underWeapon.mods ? ' (компакт.)' : ''}` : ''}${s.magSource ? ` · питание ускорителя: ${esc(W.mag.sources().find((x) => x.id === s.magSource)?.name ?? s.magSource)}` : ''}${s.mounts ? ` · ${esc(M.points.filter((p) => s.mounts[p]).map((p) => `${M.names[p]}: ${s.mounts[p]}`).join(', '))}` : ''}</small></div><div><button type="button" class="quiet" data-ws-edit="${i}">Изменить</button><button type="button" class="quiet" data-ws-remove="${i}">Убрать</button></div></article>`,
         )
         .join('') || '<p class="muted">Пусто.</p>'
     }${savedCompare()}`;
@@ -638,7 +658,10 @@
       else if (e.target.id === 'ws-quality') state.quality = e.target.value;
       else if (e.target.id === 'ws-cartridge') state.cartridge = e.target.value;
       else if (e.target.id === 'ws-underbarrel') state.underbarrel = e.target.value;
-      else if (e.target.id === 'ws-under-ref') {
+      else if (e.target.id === 'ws-one-shot') {
+        state.oneShotRef = e.target.value;
+        state.change = null;
+      } else if (e.target.id === 'ws-under-ref') {
         state.underRef = e.target.value;
         state.change = null;
       } else if (e.target.id === 'ws-under-compact') {
@@ -715,6 +738,7 @@
         state.underbarrel = '';
         state.underRef = '';
         state.underCompact = false;
+        state.oneShotRef = '';
         state.magSource = '';
         state.mods = [];
         state.mounts = {};
@@ -747,6 +771,7 @@
             ? { underbarrel: state.underbarrel }
             : {}),
           ...(under ? { underWeapon: under } : {}),
+          ...(state.oneShotRef && oneShotOn() ? { oneShotPistol: state.oneShotRef } : {}),
           ...(state.magSource && fullMods().includes(W.mag.name) ? { magSource: state.magSource } : {}),
         });
         persist();
@@ -776,6 +801,7 @@
           underbarrel: s.underbarrel ?? '',
           underRef: typeof s.underWeapon?.ref === 'string' ? s.underWeapon.ref : '',
           underCompact: Array.isArray(s.underWeapon?.mods) && s.underWeapon.mods.includes(W.under.compact),
+          oneShotRef: typeof s.oneShotPistol === 'string' ? s.oneShotPistol : '',
           magSource: typeof s.magSource === 'string' && s.mods.includes(W.mag.name) ? s.magSource : '',
           name: s.name,
           query: W.weaponById(s.ref)?.name ?? '',
@@ -805,6 +831,7 @@
       ...(s.quality ? { quality: s.quality } : {}),
       ...(s.cartridge ? { cartridge: s.cartridge } : {}),
       ...(s.underbarrel ? { underbarrel: s.underbarrel } : {}),
+      ...(s.oneShotPistol ? { oneShotPistol: s.oneShotPistol } : {}),
       ...(s.underWeapon ? { underWeapon: { ref: s.underWeapon.ref, ...(s.underWeapon.mods ? { mods: [...s.underWeapon.mods] } : {}) } } : {}),
       ...(s.magSource ? { magSource: s.magSource } : {}),
     }));

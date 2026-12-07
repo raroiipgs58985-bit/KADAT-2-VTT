@@ -19,6 +19,7 @@ import {
   armourById,
   matchArmourByName,
   matchWeaponByName,
+  oneShotWeapon,
   underbarrelLauncher,
   underWeapon,
   weaponById,
@@ -27,6 +28,8 @@ import {
 } from './arsenal';
 import { weaponProblem } from './combatants';
 import {
+  ONE_SHOT_MODULE,
+  oneShotPistolProblem,
   UNDERBARREL_WEAPON,
   underWeaponProblem,
 } from '../../../../packages/canonical-data/src/weapon-mods';
@@ -62,6 +65,8 @@ export interface GeneratorCharacter {
     readonly underbarrel?: string;
     /** «Подствольное оружие» (F45): the weapon under the barrel and its attachments. */
     readonly underWeapon?: { readonly ref: string; readonly mods?: readonly string[] };
+    /** «Модуль одного выстрела» (F53): the bolt or stub pistol built in. */
+    readonly oneShotPistol?: string;
     readonly cartridge?: string;
     readonly magSource?: string;
   }[];
@@ -154,6 +159,7 @@ export function characterFromGenerator(g: GeneratorCharacter, id: string): Chara
     quality?: 'Низкое' | 'Обычное' | 'Хорошее' | 'Лучшее';
     underbarrel?: string;
     underWeapon?: { ref: string; mods?: readonly string[] };
+    oneShotPistol?: string;
     cartridge?: string;
     magSource?: string;
   }[] = [];
@@ -206,6 +212,9 @@ export function characterFromGenerator(g: GeneratorCharacter, id: string): Chara
     const under = importUnderWeapon(w?.underWeapon, mods);
     if (under.problem) unmatched.push(`${String(w?.name ?? '?')} (${under.problem})`);
     const underChoice = under.choice;
+    // «Модуль одного выстрела» (F53): only with the attachment and a bolt or stub pistol.
+    const oneShot = importOneShot(w?.oneShotPistol, mods);
+    if (oneShot.problem) unmatched.push(`${String(w?.name ?? '?')} (${oneShot.problem})`);
     try {
       if (!base) throw new Error('нет в Арсенале');
       workshop(base, {
@@ -224,6 +233,7 @@ export function characterFromGenerator(g: GeneratorCharacter, id: string): Chara
         ...(quality ? { quality } : {}),
         ...(underbarrel ? { underbarrel } : {}),
         ...(underChoice ? { underWeapon: underChoice } : {}),
+        ...(oneShot.ref ? { oneShotPistol: oneShot.ref } : {}),
         ...(cartridge ? { cartridge } : {}),
         ...(magSource ? { magSource } : {}),
       });
@@ -390,4 +400,17 @@ function importUnderWeapon(
   return why
     ? { problem: `оружие под стволом не перенесено: ${why}` }
     : { choice: { ref: base!.id, ...(under.length ? { mods: under } : {}) } };
+}
+
+/** The pistol of «Модуль одного выстрела» in a generator build (F53): kept, or the reason not. */
+function importOneShot(raw: unknown, mods: readonly string[]): { ref?: string; problem?: string } {
+  if (raw === undefined) return {};
+  const base = typeof raw === 'string' ? weaponById(raw) : undefined;
+  const why = !mods.includes(ONE_SHOT_MODULE)
+    ? `без «${ONE_SHOT_MODULE}»`
+    : !base
+      ? 'нет в Арсенале'
+      : (oneShotPistolProblem(base) ??
+        (weaponProblem(base) || !oneShotWeapon(base.id) ? 'не годится для боя' : null));
+  return why ? { problem: `пистолет модуля не перенесён: ${why}` } : { ref: base!.id };
 }

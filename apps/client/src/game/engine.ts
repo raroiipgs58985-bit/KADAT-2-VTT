@@ -345,6 +345,13 @@ export interface AttackCommand {
   actor: ActorId;
   /** «Зубья-флешеты» fired with this blow (ruling 197). */
   flechettes?: boolean;
+  /**
+   * «Модуль одного выстрела» (F53, решение 215): with this blow the built-in pistol is fired
+   * for the turn's Free Action — a separate НС test, rule C32 (no range or sight modifiers).
+   */
+  oneShot?: boolean;
+  /** The module shot itself: the ID of the blow it goes with (set by the engine). */
+  oneShotOf?: string;
   /** Power mode of the weapon for this attack (ruling 197): its name; absent — the base one. */
   power?: string;
   /** Shot from overwatch at the triggering enemy (rulings 177–178): the reaction, no ОД. */
@@ -548,9 +555,10 @@ function context(combat: CombatActionState, id: string, target?: string): Resolu
   };
 }
 function sync(b: Battle, state: EngineState) {
-  // Underbarrel launchers are ready exactly when their weapon is in hand (ruling 197).
+  // Underbarrel launchers (ruling 197) and module pistols (F53) are ready exactly when their
+  // weapon is in hand.
   for (const w of Object.values(state.wounds.combat.weapons))
-    if (w.id.endsWith(':ub')) {
+    if (w.id.endsWith(':ub') || w.id.endsWith(':os')) {
       const held = weaponInHandState(state, w.id);
       if (w.readied !== held)
         state.wounds = {
@@ -4905,6 +4913,8 @@ function resolveAttack(
           ...(powerMode && powerMode.ammo !== 1 ? { ammoPerShot: powerMode.ammo } : {}),
           shotsRequested: shots,
           ...dualRequest,
+          // «Модуль одного выстрела» (F53, решение 215): the turn's Free Action with the blow.
+          ...(command.oneShotOf ? { oneShotModule: { primaryId: command.oneShotOf } } : {}),
           ...(squall ? { bonusDegrees: squall } : {}),
           // «Знаток Плазменного оружия»: overheat only on 99+ (ruling 137).
           ...(family === 'plasma' && attackerTalentsCanon.includes('Знаток Плазменного оружия')
@@ -4934,7 +4944,7 @@ function resolveAttack(
                 },
               }
             : {}),
-          context,
+          context: command.oneShotOf ? c32Context(context) : context,
         };
         // ADR 0007: the attack preview stops here, at the attack's own check, before any roll.
         attackProbe?.('НС', () => prepareRangedAttack(combat, request));
@@ -5052,7 +5062,12 @@ function resolveAttack(
     degrees = result.check.totalDegrees;
     const blastX = traits.find((t) => t.name === 'Взрыв')?.value;
     const localX = traits.find((t) => t.name === 'Локальный взрыв')?.value;
-    if ((blastX || localX) && !result.overheated)
+    // F53 (решение 215, вариант 2): the blow already took the target out (dead) — the module
+    // still fires (СД, round, own НС test) but deals no damage: no hits, no blasts.
+    const moduleAtDead =
+      !!command.oneShotOf && state.wounds.actors[command.target]?.life.status === 'DEAD';
+    if (moduleAtDead) logs.push({ type: 'one-shot-target-down', target: command.target });
+    else if ((blastX || localX) && !result.overheated)
       // «Взрыв» / «Локальный взрыв» (rulings 143–144): hits become blasts around the target;
       // a missed «Взрыв» scatters by the scheme.
       blasts = resolveBlasts(
@@ -6488,6 +6503,7 @@ export function attack(b: Battle, command: AttackCommand, source: DiceSource, re
           'meleeBase',
           'technique',
           'at',
+          'oneShot',
         ] as const
       ).every((key) => current.pending!.command[key] === command[key]))
   )
@@ -6572,6 +6588,8 @@ export function attack(b: Battle, command: AttackCommand, source: DiceSource, re
   let cursor = 0;
   const purposes: string[] = [];
   let attackTests = 0;
+  /** F53: the next d100 of the attack step is the module's own НС test. */
+  let moduleTest = false;
   setPhase('attack');
   const rng: DiceSource = {
     roll(sides) {
@@ -6580,10 +6598,14 @@ export function attack(b: Battle, command: AttackCommand, source: DiceSource, re
       const value = prior?.value ?? source.roll(sides);
       used.push({ sides, value });
       // In the attack step the first d100 is the attack test, a later one the target's reaction.
+      const moduleRoll = moduleTest && rollPhase === 'attack' && sides === 100;
+      if (moduleRoll) moduleTest = false;
       purposes.push(
-        rollPhase === 'attack' && sides === 100 && attackTests++ > 0
-          ? 'тест реакции цели (уклонение/парирование)'
-          : rollPurpose(rollPhase, sides),
+        moduleRoll
+          ? 'тест попадания модуля одного выстрела (НС)'
+          : rollPhase === 'attack' && sides === 100 && attackTests++ > 0
+            ? 'тест реакции цели (уклонение/парирование)'
+            : rollPurpose(rollPhase, sides),
       );
       return value;
     },
@@ -6597,6 +6619,7 @@ export function attack(b: Battle, command: AttackCommand, source: DiceSource, re
       if (!weaponInHandState(next, command.weapon) || !weaponInHandState(next, command.second))
         throw new Error('Оба оружия должны быть в руках (решение 105)');
     }
+    if (command.oneShot) oneShotGate(b, next, command);
     const first = resolve(next, b, command, rng, logs);
     // «Натиск»: the token ends next to the target; the move counts for this turn.
     if (command.charge) {
@@ -6610,7 +6633,10 @@ export function attack(b: Battle, command: AttackCommand, source: DiceSource, re
         mode: 'full-move',
       });
     }
-    let result: typeof first & { second?: ReturnType<typeof resolve> } = first;
+    let result: typeof first & {
+      second?: ReturnType<typeof resolve>;
+      oneShot?: ReturnType<typeof resolve> & { targetDown?: true };
+    } = first;
     if (command.second) {
       // The same target; questions of the second attack have their own keys.
       askScope = 'second:';
@@ -6632,6 +6658,21 @@ export function attack(b: Battle, command: AttackCommand, source: DiceSource, re
             logs,
           ),
         };
+      } finally {
+        askScope = '';
+      }
+    }
+    // «Модуль одного выстрела» (F53, решение 215): after the blow, hit or miss, the built-in
+    // pistol fires for the turn's Free Action — its own НС test; the target reacts as usual.
+    if (command.oneShot) {
+      askScope = 'os:';
+      setPhase('attack');
+      moduleTest = true;
+      try {
+        // Решение 215, вариант 2: a target the blow took out is still fired at, without damage.
+        const targetDown = next.wounds.actors[command.target]?.life.status === 'DEAD';
+        const shot = resolve(next, b, oneShotCommand(command), rng, logs);
+        result = { ...result, oneShot: targetDown ? { ...shot, targetDown: true } : shot };
       } finally {
         askScope = '';
       }
@@ -6683,6 +6724,70 @@ export function attack(b: Battle, command: AttackCommand, source: DiceSource, re
     return { status: 'CONTEXT_REQUIRED' as const, reason };
   }
 }
+/**
+ * Rule C32 («Бой»): «Стреляя из пистолета в ближнем бою, персонаж не получает ни бонусов, ни
+ * штрафов за дистанцию и прицельные приспособления» — for the module shot (решение 215) the
+ * range modifier (point-blank +30 included) is left out; the module pistol has no sights.
+ */
+function c32Context<T extends { overrides: readonly unknown[] }>(context: T): T {
+  return {
+    ...context,
+    overrides: [
+      ...context.overrides,
+      {
+        subject: 'modifier',
+        id: 'ranged:range',
+        operation: 'EXCLUDE',
+        origin: 'canonical',
+        reason: '«Бой» C32: пистолет в ближнем бою — без поправок дистанции (решение 215)',
+      },
+    ],
+  };
+}
+/** The built-in pistol of a weapon with «Модуль одного выстрела» (F53). */
+export const oneShotOf = (b: Battle, weaponId: WeaponId) =>
+  weaponOf(b, `${weaponId}:os`)?.mountedOn === weaponId ? weaponOf(b, `${weaponId}:os`) : null;
+/** Rounds in the module (0 or 1); null — the weapon has no module. */
+export function oneShotLoaded(b: Battle, weaponId: WeaponId): number | null {
+  if (!oneShotOf(b, weaponId)) return null;
+  const c = getEngine(b).wounds.combat;
+  const w = c.weapons[`${weaponId}:os`];
+  const box = w?.loadedContainerId ? c.containers[w.loadedContainerId] : undefined;
+  return box ? box.currentRounds : 0;
+}
+/**
+ * Why the module cannot fire with this blow (F53, решение 215), checked before any roll: no
+ * module, not the attacker's own turn (the Free Action belongs to it), the Free Action already
+ * spent, the module empty. The two-weapon attack is not decided — refused, not guessed.
+ */
+function oneShotGate(b: Battle, state: EngineState, command: AttackCommand) {
+  const name = 'Модуль одного выстрела';
+  if (command.oneShotOf) throw new Error(`${name}: выстрел модуля не активирует модуль`);
+  if (!oneShotOf(b, command.weapon)) throw new Error(`${name}: у этого оружия его нет`);
+  if (command.counter || command.overwatch || command.palisade)
+    throw new Error(`${name}: активация за СД — только атакой в свой ход`);
+  if (command.second)
+    throw new Error(`${name}: с атакой двумя оружиями не решено автором — не применяется`);
+  const combat = state.wounds.combat;
+  if (combat.session.activeActor?.actorId !== command.actor)
+    throw new Error(`${name}: активация за СД — только в свой ход`);
+  if (combat.session.turn?.flags.some((f) => f.startsWith('free-action:')))
+    throw new Error(`${name}: СД в этом ходу уже потрачено`);
+  const w = combat.weapons[`${command.weapon}:os`];
+  const box = w?.loadedContainerId ? combat.containers[w.loadedContainerId] : undefined;
+  if (!box || box.currentRounds <= 0) throw new Error(`${name}: не заряжен (перезарядка 2 ОД)`);
+}
+/** The module shot that goes with `command` (F53): single shot, same target, own questions. */
+const oneShotCommand = (command: AttackCommand): AttackCommand => ({
+  id: `${command.id}:os`,
+  actor: command.actor,
+  target: command.target,
+  weapon: `${command.weapon}:os`,
+  mode: 'single',
+  targetActivity: command.targetActivity,
+  ...(command.answers ? { answers: command.answers } : {}),
+  oneShotOf: command.id,
+});
 /** Attack preview (ADR 0007): the target number of the attack test before any roll. */
 export type AttackPreview =
   | {
@@ -7802,7 +7907,9 @@ export function turnAction(b: Battle, command: TurnActionCommand, source: DiceSo
 const weaponInHandState = (state: EngineState, weaponId: WeaponId): boolean => {
   const combat = state.wounds.combat;
   // An underbarrel launcher is in hand with its weapon (ruling 197).
-  if (weaponId.endsWith(':ub')) return weaponInHandState(state, weaponId.slice(0, -3));
+  // The built-in pistol of «Модуль одного выстрела» likewise (F53).
+  if (weaponId.endsWith(':ub') || weaponId.endsWith(':os'))
+    return weaponInHandState(state, weaponId.slice(0, -3));
   return combat.weapons[weaponId]?.readied ?? combat.melee?.weapons[weaponId]?.held ?? false;
 };
 /** The other usable weapon in the owner's hands besides `weaponId` (two weapons, ruling 105). */
@@ -7816,6 +7923,7 @@ export function otherWeaponInHand(b: Battle, actorId: ActorId, weaponId: WeaponI
         !w.mountedOn &&
         w.mountedOn !== weaponId &&
         `${w.id}:ub` !== weaponId &&
+        `${w.id}:os` !== weaponId &&
         w.arsenal &&
         !weaponProblem(w.arsenal) &&
         weaponInHandState(state, w.id),

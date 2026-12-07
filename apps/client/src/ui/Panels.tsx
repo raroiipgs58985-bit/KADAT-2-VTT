@@ -21,6 +21,7 @@ import {
   magStatus,
   watchProblem,
   flechettesLeft,
+  oneShotLoaded,
   getEngine,
   rmpStreak,
   pickUpCost,
@@ -478,6 +479,8 @@ export interface AttackForm {
   shots: number;
   /** «Зубья-флешеты» fired with this blow (ruling 197). */
   flechettes?: boolean | undefined;
+  /** «Модуль одного выстрела» fired for the Free Action with this blow (F53, решение 215). */
+  oneShot?: boolean | undefined;
   /** Power mode of the weapon (ruling 197); absent or empty — the base one. */
   power?: string | undefined;
   /** «Избирательная атака» (2 ОД): chosen location, or none for an ordinary attack. */
@@ -614,6 +617,26 @@ export function AttackPanel(props: {
           )
         </label>
       )}
+      {weapon &&
+        (() => {
+          // «Модуль одного выстрела» (F53, решение 215): for the Free Action with this blow.
+          const loaded = oneShotLoaded(props.battle, weapon.id);
+          if (loaded === null) return null;
+          const spent = pickUpCost(props.battle) !== 'СД';
+          const why = !loaded ? 'пуст — перезарядка 2 ОД' : spent ? 'СД уже потрачено' : null;
+          return (
+            <label className="check-row" data-testid="one-shot">
+              <input
+                type="checkbox"
+                checked={!!form.oneShot && !why}
+                disabled={!!why}
+                onChange={(e) => set({ oneShot: e.target.checked || undefined })}
+              />
+              Модуль одного выстрела за СД — отдельный тест НС
+              {why ? ` (${why})` : ' (заряжен)'}
+            </label>
+          );
+        })()}
       {weapon && weapon.mag && (
         <p className="small muted" data-testid="mag-status">
           {weaponMag?.source

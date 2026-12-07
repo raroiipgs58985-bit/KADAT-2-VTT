@@ -2,6 +2,7 @@
 // workshop rules as one plain script, `window.KadatWorkshop` (apps/generator is not built).
 import {
   arsenal,
+  oneShotWeapon,
   searchArsenal,
   underbarrelGrenades,
   underWeapon,
@@ -18,6 +19,8 @@ import {
   ammunitionId,
   QUALITIES,
   qualityRarity,
+  ONE_SHOT_MODULE,
+  oneShotPistolProblem,
   UNDERBARREL_WEAPON,
   UNDER_COMPACT,
   underWeaponProblem,
@@ -102,6 +105,15 @@ const usable = arsenal.weapons.filter((w) => !weaponProblem(w));
       return w ? underWeaponProblem(w, mods) : `Нет в Арсенале: ${ref}`;
     },
     build: (choice: UnderWeaponChoice) => underWeapon(choice),
+  },
+  // «Модуль одного выстрела» (F53): the bolt and stub pistols it takes and the module profile.
+  oneShot: {
+    name: ONE_SHOT_MODULE,
+    candidates: () =>
+      usable
+        .filter((w) => !oneShotPistolProblem(w))
+        .map((w) => ({ id: w.id, name: w.name, sheet: w.sheet })),
+    build: (ref: string) => oneShotWeapon(ref),
   },
   // Batteries and bolt shells (ruling 202).
   ammunitionFor: (w: Parameters<typeof ammunitionFor>[1]) =>

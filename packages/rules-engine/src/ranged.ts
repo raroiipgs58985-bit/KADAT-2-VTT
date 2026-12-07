@@ -42,7 +42,7 @@ const isHeavy = (weaponClass: string) => ['ТО', 'HEAVY'].includes(weaponClass)
 export const HEAVY_FROM_HANDS_TALENT = 'Бугрящиеся бицепсы';
 /** The follow-up shot of the same attack action (second weapon or next wide-arc target). */
 const followupOf = (request: RangedAttackRequest) =>
-  request.wideArc?.primaryId ?? request.dualWield?.primaryId;
+  request.wideArc?.primaryId ?? request.dualWield?.primaryId ?? request.oneShotModule?.primaryId;
 const advanceModifier = { 'half-move': 0, 'full-move': -10, charge: -20 } as const;
 const advanceMultiplier = { 'half-move': 1, 'full-move': 2, charge: 3 } as const;
 
@@ -120,6 +120,8 @@ export function prepareRangedAttack(
   }
   if (request.wideArc && request.dualWield)
     throw new Error('Wide arc and two weapons do not combine');
+  if (request.oneShotModule && (request.wideArc || request.dualWield))
+    throw new Error('One-shot module fires on its own');
   // A wide-arc follow-up reuses the burst already paid for: ammo is spent once.
   const effective = validateAmmunition(
     weapon,
@@ -291,14 +293,17 @@ export function prepareRangedAttack(
   const movementDistance = request.tacticalAdvance
     ? speed.value * advanceMultiplier[request.tacticalAdvance.movementMode]
     : undefined;
-  const action = followup
-    ? definition(request.type, 0, 0, false)
-    : definition(
-        request.type,
-        event ? 0 : request.tacticalAdvance ? 2 : called ? 2 : 1,
-        event ? 1 : 0,
-        true,
-      );
+  // «Модуль одного выстрела» (решение 215): the turn's Free Action, not ОД and not an attack.
+  const action = request.oneShotModule
+    ? definition('free-action', 0, 0, false)
+    : followup
+      ? definition(request.type, 0, 0, false)
+      : definition(
+          request.type,
+          event ? 0 : request.tacticalAdvance ? 2 : called ? 2 : 1,
+          event ? 1 : 0,
+          true,
+        );
   validateResources(state, request, action, context, window);
   const characteristic = resolveCharacteristic('НС', actor.characteristics.НС, context);
   const dodgeRequest: ActionRequest | null = request.dodge

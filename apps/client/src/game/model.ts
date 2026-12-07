@@ -24,6 +24,7 @@ import { currentSkr, type CharacterDocument } from './character';
 import { characterFromProfile } from './character-file';
 import {
   arsenal as arsenalData,
+  oneShotWeapon,
   underbarrelLauncher,
   underWeapon,
   weaponById,
@@ -142,6 +143,26 @@ export function battleWeapons(b: Battle, owner?: ActorId): BattleWeapon[] {
           ? underbarrelLauncher(w.underbarrel)
           : null;
       const ubId = `${weaponId}:ub`;
+      // «Модуль одного выстрела» (F53, решение 215): the built-in pistol — its own magazine
+      // of 1, fired for the Free Action with a blow of this weapon or as a pistol.
+      const os = w.mods?.includes('Модуль одного выстрела') ? oneShotWeapon(w.oneShotPistol) : null;
+      if (os)
+        return [
+          entry,
+          {
+            id: `${weaponId}:os`,
+            owner: entry.owner,
+            name: `${w.name} — модуль одного выстрела (${weaponById(w.oneShotPistol!)?.name ?? '?'})`,
+            arsenal: os,
+            capacity: 1,
+            sling: false,
+            count: 1,
+            spares: null,
+            combat: [],
+            powerModes: [],
+            mountedOn: weaponId,
+          },
+        ];
       // «Подствольное оружие» (F45): the weapon under the barrel — its own profile, magazine
       // and properties; fired separately from the same hands (as the launcher, ruling 197).
       const under =

@@ -85,6 +85,11 @@ export interface CharacterDocument {
      */
     readonly underWeapon?: { readonly ref: string; readonly mods?: readonly string[] };
     /**
+     * «Модуль одного выстрела» (F53): the Arsenal ID of the bolt or stub pistol built in; only
+     * with the attachment in `mods`.
+     */
+    readonly oneShotPistol?: string;
+    /**
      * Power source connected to «Маг-ускорение» (author, 2026-12-04): `sheet:name` of a lasgun
      * battery or power pack; only with the accelerator in `mods`. Absent — none connected (in
      * battle only «Выкл.»). The source is full at the start of a battle.
@@ -288,6 +293,7 @@ export function characterProblems(c: CharacterDocument): string[] {
         !(w.mounts === undefined || validMounts(w.mounts, w.mods)) ||
         !(w.pattern === undefined || text(w.pattern, L.maxItemText)) ||
         !(w.underbarrel === undefined || text(w.underbarrel, L.maxItemText)) ||
+        !(w.oneShotPistol === undefined || text(w.oneShotPistol, L.maxItemText)) ||
         !(
           w.underWeapon === undefined ||
           (typeof w.underWeapon === 'object' &&

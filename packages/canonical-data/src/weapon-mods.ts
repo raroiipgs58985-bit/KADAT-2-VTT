@@ -394,7 +394,18 @@ export const ATTACHMENT_RULES: Readonly<Record<string, ModRule>> = {
       { op: 'add', raw: 'Батарея (10)' },
     ],
   },
-  'Модуль одного выстрела': { fits: melee, ops: [], open: 'второй профиль оружия' },
+  // F53 (решение автора 215): встроенный болт-/стаб-пистолет — 1/-/-, маг 1, пер. 2 ОД; масса
+  // модуля 1 кг (масса пистолета не прибавляется). Выстрел — отдельный тест НС: за СД вместе с
+  // атакой этим оружием или как обычный выстрел из пистолета.
+  'Модуль одного выстрела': {
+    fits: melee,
+    ops: [
+      { op: 'mass', add: 1 },
+      n(
+        'Встроенный пистолет 1/-/-, маг 1, пер. 2 ОД; за СД с атакой в ближнем бою — отдельный тест НС (без поправок дистанции и прицелов).',
+      ),
+    ],
+  },
   Распылитель: { fits: melee, ops: [n('Ёмкость на 3 дозы жидкости, активация за СД.')] },
   'Гарда/Защита рукояти': {
     fits: melee,
@@ -489,6 +500,32 @@ export function underWeaponProblem(
       ? null
       : `«${w.name}»: ОС под стволом — только с «${UNDER_COMPACT}»`;
   return `«${w.name}»: под ствол ставится пистолет или компактное ОС`;
+}
+
+/** «Модуль одного выстрела» (Арсенал, «Дополнения к оружию», строка 53). */
+export const ONE_SHOT_MODULE = 'Модуль одного выстрела';
+/**
+ * Why a weapon cannot be built into the module (F53), or null: «Встраивается болт или стаб
+ * пистолет» — a pistol (П) of the sheets «Болт» or «Стаб и РПУ».
+ */
+export function oneShotPistolProblem(
+  w: Pick<ArsenalWeapon, 'name' | 'weaponClass' | 'sheet'>,
+): string | null {
+  return w.weaponClass === 'П' && (w.sheet === 'Болт' || w.sheet === 'Стаб и РПУ')
+    ? null
+    : `«${w.name}»: в модуль встраивается болт- или стаб-пистолет`;
+}
+/**
+ * The built-in pistol (F53): «с выбранным профилем, однако: 1/-/-, Маг 1, Пер 2 ОД» — damage,
+ * ББ, range and properties of the chosen record; rate, magazine and reload of the module.
+ */
+export function oneShotProfile(pistol: ArsenalWeapon): ArsenalWeapon {
+  return {
+    ...pistol,
+    rof: { single: 1, short: null, long: null },
+    magazine: 1,
+    reload: { od: 2, text: '2 ОД' },
+  };
 }
 
 /** The rule of an attachment; unknown ones fit nothing. */
