@@ -96,12 +96,14 @@ describe('ranged target penalties (rulings 174–176)', () => {
     expect(labels(b).sort()).toEqual(['Цель в ближнем бою с другими', 'Цель лежит'].sort());
   });
 
-  it('the shooter standing next to the target does not count', () => {
+  it('the shooter in contact incurs own melee but does not count as a third party', () => {
     const b = createBattle();
     placeActor(b, 'kelus-drakar', 14.5, 10.5);
     startCombat(b, fixedDice('10:9,10:2'));
     expect(turnInfo(b).active).toBe('kelus-drakar');
-    expect(labels(b)).toEqual([]);
+    const penalties = labels(b);
+    expect(penalties).not.toContain('Цель в ближнем бою с другими');
+    expect(penalties).toEqual(['Стрельба в ХтХ']);
   });
 });
 

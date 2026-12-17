@@ -39,13 +39,27 @@ export function checkTarget(request: CheckRequest) {
 export function resolveCheck(request: CheckRequest, source: DiceSource): LoggedResult<CheckResult> {
   const { modifiers, rawModifierSum, finalModifier, target } = checkTarget(request);
   const roll = rollDie(100, source);
-  const criticalBand = roll.value <= 5 ? 'success' : roll.value >= 96 ? 'failure' : 'none';
+  // The die still determines hit location. An automatic outcome is not a critical.
+  const automatic = request.automaticFailure ? undefined : request.automaticSuccessDegrees;
+  const criticalBand =
+    request.automaticFailure || automatic !== undefined
+      ? 'none'
+      : roll.value <= 5
+        ? 'success'
+        : roll.value >= 96
+          ? 'failure'
+          : 'none';
   const success =
-    criticalBand === 'success' || (criticalBand !== 'failure' && roll.value <= target);
+    automatic !== undefined ||
+    (!request.automaticFailure &&
+      (criticalBand === 'success' || (criticalBand !== 'failure' && roll.value <= target)));
   const rescued = criticalBand === 'success' && roll.value > target;
-  const baseDegrees = rescued ? 1 : success ? 1 + Math.floor((target - roll.value) / 10) : 0;
-  const superDegrees = success && !rescued ? Math.floor(request.finalSuper / 2) : 0;
+  const baseDegrees =
+    automatic ?? (rescued ? 1 : success ? 1 + Math.floor((target - roll.value) / 10) : 0);
+  const superDegrees =
+    automatic === undefined && success && !rescued ? Math.floor(request.finalSuper / 2) : 0;
   const result: CheckResult = {
+    ...(automatic !== undefined ? { automaticSuccess: true } : {}),
     rawRoll: roll.value,
     baseValue: request.baseValue,
     finalSuper: request.finalSuper,
@@ -58,7 +72,9 @@ export function resolveCheck(request: CheckRequest, source: DiceSource): LoggedR
     baseDegrees,
     superDegrees,
     totalDegrees: baseDegrees + superDegrees,
-    ...(!success ? { failureDegrees: 1 + Math.floor((roll.value - target) / 10) } : {}),
+    ...(!success && !request.automaticFailure
+      ? { failureDegrees: 1 + Math.floor((roll.value - target) / 10) }
+      : {}),
   };
   return {
     result,

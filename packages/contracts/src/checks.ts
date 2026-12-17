@@ -1,12 +1,15 @@
 import type { ResolutionContext, ResolutionTrace } from './resolution.js';
 
 export interface CheckRequest {
+  readonly automaticSuccessDegrees?: number;
+  readonly automaticFailure?: true;
   readonly baseValue: number;
   readonly finalSuper: number;
   readonly context: ResolutionContext;
 }
 
 export interface CheckResult {
+  readonly automaticSuccess?: true;
   readonly rawRoll: number;
   readonly baseValue: number;
   readonly finalSuper: number;

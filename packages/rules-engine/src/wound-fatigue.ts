@@ -9,7 +9,7 @@ import type {
 import { rollDie } from './dice.js';
 import { resolveCharacteristic } from './characteristics.js';
 import { planWoundCondition } from './wound-conditions.js';
-import { woundIntent } from './wound-state.js';
+import { currentWoundBonuses, woundContext, woundIntent } from './wound-state.js';
 import { integer } from './validation.js';
 export function resolveFatigueGain(
   fatigueBefore: number,
@@ -37,10 +37,7 @@ export function planFatigueGain(
 ) {
   const runtime = state.combat.actors[actor.actorId]!,
     gain = resolveFatigueGain(runtime.fatigue, bVN, source, provenance);
-  const sv = runtime.characteristics.СВ;
-  if (!sv) throw new Error('Current SV required for Fatigue threshold');
-  const bSV = resolveCharacteristic('СВ', sv, context).result.finalBonus;
-  let next: WoundRuntimeState = {
+  const updated: WoundRuntimeState = {
     ...state,
     combat: {
       ...state.combat,
@@ -50,8 +47,52 @@ export function planFatigueGain(
       },
     },
   };
-  const blocked = false;
-  if (gain.appliedFatigueGain > 0 && gain.fatigueAfter > bVN + bSV) {
+  const next = afterFatigueGain(
+    updated,
+    actor,
+    bVN,
+    gain.appliedFatigueGain,
+    source,
+    context,
+    id,
+    provenance,
+  );
+  return { state: next, gain, blocked: false };
+}
+
+// The action has already applied the talent-adjusted sprint cost. Never roll for the gain here.
+export function checkSprintFatigue(
+  state: WoundRuntimeState,
+  actor: ActorReference,
+  added: number,
+  source: DiceSource,
+  supplied: ResolutionContext,
+  id: string,
+) {
+  const context = woundContext(state, actor, supplied);
+  const { bVN } = currentWoundBonuses(state, actor, context);
+  return afterFatigueGain(state, actor, bVN, added, source, context, id, {
+    source: { kind: 'canonical-sheet', id: 'Механика к100 / Бой A46, Раны и лечение B8' },
+    reason: 'Усталость после спринта',
+  });
+}
+
+function afterFatigueGain(
+  state: WoundRuntimeState,
+  actor: ActorReference,
+  bVN: number,
+  added: number,
+  source: DiceSource,
+  context: ResolutionContext,
+  id: string,
+  provenance: Provenance,
+) {
+  const runtime = state.combat.actors[actor.actorId]!;
+  const sv = runtime.characteristics.СВ;
+  if (!sv) throw new Error('Current SV required for Fatigue threshold');
+  const bSV = resolveCharacteristic('СВ', sv, context).result.finalBonus;
+  let next = state;
+  if (added > 0 && runtime.fatigue > bVN + bSV) {
     const roll = rollDie(10, source),
       amount = roll.value - bSV;
     // Author ruling 33: 1к10 − бСВ ≤ 0 minutes — no unconsciousness.
@@ -80,5 +121,5 @@ export function planFatigueGain(
       };
     }
   }
-  return { state: next, gain, blocked };
+  return next;
 }

@@ -68,7 +68,7 @@ type Step =
   | { type: 'overwatch'; command: Parameters<typeof declareOverwatch>[1] }
   | { type: 'attack-watch'; command: AttackCommand }
   | { type: 'watch-skip'; watcher: ActorId }
-  | { type: 'watch-continue'; actor: ActorId; stop: boolean }
+  | { type: 'watch-continue'; actor: ActorId; stop: boolean; rolls?: DiceRoll[] }
   | { type: 'turn-action'; command: TurnActionCommand; rolls: DiceRoll[] }
   | {
       type: 'take-weapon' | 'drop-weapon' | 'pick-up-weapon';
@@ -183,6 +183,14 @@ export interface Replay {
   consequenceRule?: 'eyes-head-joints-torso';
   /** Absent in replays saved before the «Незримое» ruling 213 (2026-12-06). */
   unseenRule?: 'stealth-result';
+  pistolMeleeRule?: 'contact';
+  /** Owner ruling, 17 December. Absent in F53 and original C32 replays. */
+  shootingMeleeRule?: 'own-contact';
+  stunnedTargetRule?: 'include-wounds';
+  sprintFatigueRule?: 'threshold' | 'completion';
+  vulnerableTargetRule?: 'b11-b13';
+  carefulAimRule?: 'target-speed';
+  injuryBlindRule?: 'ns' | 'ns-spend';
   rulings: typeof rulings;
   steps: Step[];
   log: Battle['log'];
@@ -315,8 +323,18 @@ export function exportReplay(b: Battle): Replay {
     if (entry.type === 'watch-skip')
       steps.push({ type: 'watch-skip', watcher: (entry.detail as { watcher: ActorId }).watcher });
     if (entry.type === 'watch-continue') {
-      const d = entry.detail as { actor: ActorId; stopped: boolean; requested?: boolean };
-      steps.push({ type: 'watch-continue', actor: d.actor, stop: d.requested === true });
+      const d = entry.detail as {
+        actor: ActorId;
+        stopped: boolean;
+        requested?: boolean;
+        rolls?: DiceRoll[];
+      };
+      steps.push({
+        type: 'watch-continue',
+        actor: d.actor,
+        stop: d.requested === true,
+        ...(d.rolls ? { rolls: d.rolls } : {}),
+      });
     }
     if (entry.type === 'stance')
       steps.push({
@@ -375,6 +393,13 @@ export function exportReplay(b: Battle): Replay {
     ...(b.consequenceRule === 'eyes-head-joints-torso'
       ? { consequenceRule: 'eyes-head-joints-torso' as const }
       : {}),
+    ...(b.stunnedTargetRule ? { stunnedTargetRule: b.stunnedTargetRule } : {}),
+    ...(b.sprintFatigueRule ? { sprintFatigueRule: b.sprintFatigueRule } : {}),
+    ...(b.vulnerableTargetRule ? { vulnerableTargetRule: b.vulnerableTargetRule } : {}),
+    ...(b.carefulAimRule ? { carefulAimRule: b.carefulAimRule } : {}),
+    ...(b.injuryBlindRule ? { injuryBlindRule: b.injuryBlindRule } : {}),
+    ...(b.shootingMeleeRule ? { shootingMeleeRule: b.shootingMeleeRule } : {}),
+    ...(b.pistolMeleeRule ? { pistolMeleeRule: b.pistolMeleeRule } : {}),
     ...(b.unseenRule === 'stealth-result' ? { unseenRule: 'stealth-result' as const } : {}),
     rulings,
     steps,
@@ -405,7 +430,38 @@ export function importReplay(value: unknown): Battle {
     throw new Error('Неизвестное правило таблиц последствий в replay');
   if (r.unseenRule !== undefined && r.unseenRule !== 'stealth-result')
     throw new Error('Неизвестное правило «Незримого» в replay');
+  if (r.pistolMeleeRule !== undefined && r.pistolMeleeRule !== 'contact')
+    throw new Error('Неизвестное правило C32 в replay');
+  if (r.shootingMeleeRule !== undefined && r.shootingMeleeRule !== 'own-contact')
+    throw new Error('Неизвестное правило стрельбы в ХтХ в replay');
+  if (
+    r.injuryBlindRule !== undefined &&
+    r.injuryBlindRule !== 'ns' &&
+    r.injuryBlindRule !== 'ns-spend'
+  )
+    throw new Error('Неизвестное правило слепоты в replay');
+  if (r.carefulAimRule !== undefined && r.carefulAimRule !== 'target-speed')
+    throw new Error('Неизвестное правило тщательного прицеливания в replay');
+  if (r.vulnerableTargetRule !== undefined && r.vulnerableTargetRule !== 'b11-b13')
+    throw new Error('Неизвестное правило B11/B13 в replay');
+  if (
+    r.sprintFatigueRule !== undefined &&
+    r.sprintFatigueRule !== 'threshold' &&
+    r.sprintFatigueRule !== 'completion'
+  )
+    throw new Error('Неизвестное правило усталости от спринта в replay');
+  if (r.stunnedTargetRule !== undefined && r.stunnedTargetRule !== 'include-wounds')
+    throw new Error('Неизвестное правило оглушения в replay');
   const b = createBattle(r.participants);
+  if (!r.stunnedTargetRule) delete b.stunnedTargetRule;
+  if (!r.sprintFatigueRule) delete b.sprintFatigueRule;
+  else b.sprintFatigueRule = r.sprintFatigueRule;
+  if (!r.vulnerableTargetRule) delete b.vulnerableTargetRule;
+  if (!r.carefulAimRule) delete b.carefulAimRule;
+  if (!r.injuryBlindRule) delete b.injuryBlindRule;
+  else b.injuryBlindRule = r.injuryBlindRule;
+  if (!r.shootingMeleeRule) delete b.shootingMeleeRule;
+  if (!r.pistolMeleeRule) delete b.pistolMeleeRule;
   // A replay saved before ruling 211 keeps its original reactions (never restored).
   if (r.reactionRule !== 'own-turn') delete b.reactionRule;
   // A replay saved before the 2026-12-06 ruling keeps the table the GM chose for «Глаза» and
@@ -436,7 +492,11 @@ export function importReplay(value: unknown): Battle {
     else if (step.type === 'attack-watch') attack(b, step.command, dice([]));
     else if (step.type === 'watch-skip') skipOverwatch(b, { watcher: step.watcher });
     else if (step.type === 'watch-continue')
-      continueAfterWatch(b, { actor: step.actor, ...(step.stop ? { stop: true } : {}) });
+      continueAfterWatch(
+        b,
+        { actor: step.actor, ...(step.stop ? { stop: true } : {}) },
+        dice(step.rolls ?? []),
+      );
     else if (step.type === 'take-weapon') takeWeapon(b, step.command);
     else if (step.type === 'drop-weapon') dropWeapon(b, step.command);
     else if (step.type === 'pick-up-weapon') pickUpWeapon(b, step.command);

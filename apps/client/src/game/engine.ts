@@ -79,6 +79,7 @@ import {
   initializeMeleeState,
   resolveCombatAction,
   resolveWoundCheck,
+  checkSprintFatigue,
   resolveDamageRoll,
   resolveMeleeAttack,
   activateOverwatch,
@@ -234,6 +235,7 @@ export interface EngineState {
    */
   pendingWatch?: {
     kind: 'move' | 'attack' | 'palisade';
+    sprintFatigue?: number;
     /** «Частокол»: where the charger started; it waits at the end of its run meanwhile. */
     from?: { x: number; y: number };
     watcher: ActorId;
@@ -3984,6 +3986,30 @@ function resolve(
     b.positions[command.actor] = old;
   }
 }
+const blindMissReason = 'Слепота после травмы — автоматический промах (НС).';
+// «Раны и лечение» B14, C42:C43. Only standard shooting spends resources on a forced miss.
+// HEAD:6/7 persist on the actor, while HEAD:10 expires with the combat round.
+function injuryBlind(b: Battle, state: EngineState, actor: ActorId) {
+  if (!b.injuryBlindRule) return false;
+  const { session } = state.wounds.combat;
+  return (
+    state.wounds.actors[actor]?.conditions.some((c) => c.type === 'Blind') ||
+    session.conditions.some(
+      (c) =>
+        c.actor.actorId === actor &&
+        c.type === 'Blind' &&
+        remainingRounds(c, session.roundNumber) > 0,
+    )
+  );
+}
+
+function checkInjurySight(b: Battle, state: EngineState, actor: ActorId) {
+  if (injuryBlind(b, state, actor))
+    throw new Error(
+      `${actorName(b, actor)} ослеплён: тесты НС проваливаются автоматически («Раны и лечение», Слепота)`,
+    );
+}
+
 function resolveAttack(
   state: EngineState,
   b: Battle,
@@ -4314,6 +4340,23 @@ function resolveAttack(
       (c) =>
         c.actor.actorId === id && remainingRounds(c, state.wounds.combat.session.roundNumber) > 0,
     );
+  const automaticMiss =
+    kind === 'ranged' &&
+    b.injuryBlindRule === 'ns-spend' &&
+    !isThrown(arsenalWeapon) &&
+    !hasTrait(traits, 'Спрей') &&
+    injuryBlind(b, state, command.actor);
+  if (kind === 'ranged' && !automaticMiss) checkInjurySight(b, state, command.actor);
+  // «Раны и лечение» B11/B13. Round effects and timed wounds have different lifetimes.
+  const vulnerableTarget =
+    b.vulnerableTargetRule === 'b11-b13' &&
+    !command.at &&
+    !command.oneShotOf &&
+    !command.weapon.endsWith(':os') &&
+    [
+      ...conditionsOf(command.target),
+      ...(state.wounds.actors[command.target]?.conditions ?? []),
+    ].some((c) => c.type === 'Helpless' || c.type === 'Unconscious');
   if (conditionsOf(command.actor).some((c) => c.type === 'Blinded')) {
     const blindFighter = canonicalTalents(combatant(b, command.actor).character.talents).includes(
       'Бой вслепую',
@@ -4344,7 +4387,11 @@ function resolveAttack(
     };
   }
   // «Раны и лечение»: attacks on a stunned target get +20.
-  if (conditionsOf(command.target).some((c) => c.type === 'Stunned')) {
+  const targetStunned =
+    conditionsOf(command.target).some((c) => c.type === 'Stunned') ||
+    (b.stunnedTargetRule === 'include-wounds' &&
+      state.wounds.actors[command.target]?.conditions.some((c) => c.type === 'Stunned'));
+  if (targetStunned) {
     const src = { kind: 'canonical', id: 'Раны и лечение: Оглушён — атаки по цели +20' };
     ctx = {
       ...ctx,
@@ -4402,6 +4449,10 @@ function resolveAttack(
           {
             id: `${command.id}:${t.key}`,
             value: -20,
+            // «Бой» C54: only the target's speed penalty qualifies here.
+            ...(b.carefulAimRule && t.key === 'target-running'
+              ? { tags: ['careful-aim:target-speed'] }
+              : {}),
             source: src,
             provenance: { source: src, reason: t.reason },
           },
@@ -4542,27 +4593,59 @@ function resolveAttack(
   if (command.charge && kind !== 'melee' && !command.fireCharge)
     throw new Error('Натиск — только с оружием ближнего боя');
   // Workshop attachments and pattern in combat (ruling 194).
+  const contact =
+    (b.shootingMeleeRule === 'own-contact' || b.pistolMeleeRule === 'contact') &&
+    kind === 'ranged' &&
+    !command.at &&
+    !command.oneShotOf &&
+    !command.weapon.endsWith(':os') &&
+    meleeContact(b, state, command.actor, command.target);
+  const pistolMelee =
+    contact && b.pistolMeleeRule === 'contact' && arsenalWeapon.weaponClass === 'П';
+  const ownMelee = contact && b.shootingMeleeRule === 'own-contact';
   const effects = selected.combat;
+  const akkatran = effects.some((e) => e.kind === 'engaged-half');
+  // 17 December, 16:11–16:12 Ufa. Independent of «Бой» K64:L64 (third party).
+  if (ownMelee) {
+    const source = { kind: 'author-ruling', id: '17 декабря: стрельба в ХтХ' };
+    ctx = {
+      ...ctx,
+      modifiers: [
+        ...ctx.modifiers,
+        {
+          id: `${command.id}:own-melee`,
+          value: akkatran ? -10 : -20,
+          source,
+          provenance: { source, reason: akkatran ? 'Стрельба в ХтХ (Аккатран)' : 'Стрельба в ХтХ' },
+        },
+      ],
+    };
+  }
+  let excludePointBlank = false;
   let workshopMods: { key: string; value: number; reason: string }[] = [];
   if (kind === 'ranged' && !command.at) {
     const range = arsenalWeapon.range.meters
       ? resolveRange(Math.max(0.5, distance), arsenalWeapon.range.meters)
       : null;
+    excludePointBlank = ownMelee && range?.band === 'point-blank';
     const careful = state.wounds.combat.actors[command.actor]?.aim?.type === 'careful';
-    const best = (when: string) =>
-      Math.max(0, ...effects.flatMap((e) => (e.kind === 'bs' && e.when === when ? [e.value] : [])));
-    const always = best('always');
-    if (always) workshopMods.push({ key: 'mod-bs', value: always, reason: 'Прицел: НС' });
+    const best = (when: string, sources = effects) =>
+      Math.max(0, ...sources.flatMap((e) => (e.kind === 'bs' && e.when === when ? [e.value] : [])));
+    const always = best('always', pistolMelee ? (selected.cartridgeCombat ?? []) : effects);
+    if (pistolMelee && always)
+      workshopMods.push({ key: 'mod-ammo', value: always, reason: 'Боеприпас: НС' });
+    if (!pistolMelee && always)
+      workshopMods.push({ key: 'mod-bs', value: always, reason: 'Прицел: НС' });
     const hands = best('two-hands');
     if (hands && !dualRequest.oneHanded && !dual)
       workshopMods.push({ key: 'mod-hands', value: hands, reason: 'Приклад/рукоять: обе руки' });
     const close = best('close');
-    if (close && (range?.band === 'short' || range?.band === 'optimal'))
+    if (!pistolMelee && close && (range?.band === 'short' || range?.band === 'optimal'))
       workshopMods.push({ key: 'mod-close', value: close, reason: 'Прицел: короткая/оптимальная' });
     const ignoreRange = effects.find(
       (e) => e.kind === 'ignore-range' && (!e.fullAimOnly || careful),
     );
-    if (ignoreRange && range && range.modifier < 0)
+    if (!pistolMelee && ignoreRange && range && range.modifier < 0)
       workshopMods.push({
         key: 'mod-range',
         value: -range.modifier,
@@ -4571,20 +4654,20 @@ function resolveAttack(
     const stock = effects.find((e) => e.kind === 'folding-stock');
     if (stock && state.folded?.[command.weapon])
       workshopMods.push({ key: 'mod-stock', value: stock.folded, reason: 'Приклад сложен' });
-    // Аккатран (ruling 200): −10 instead of −20 for a target in melee with others.
-    if (effects.some((e) => e.kind === 'engaged-half'))
+    // Only legacy replays halve the third-party penalty for Аккатран.
+    if (!b.shootingMeleeRule && akkatran)
       ctx = {
         ...ctx,
         modifiers: ctx.modifiers.map((m) =>
           m.id === `${command.id}:target-engaged` ? { ...m, value: -10 } : m,
         ),
       };
-    if (effects.some((e) => e.kind === 'ignore-engaged'))
+    if (!pistolMelee && effects.some((e) => e.kind === 'ignore-engaged'))
       ctx = {
         ...ctx,
         modifiers: ctx.modifiers.filter((m) => m.id !== `${command.id}:target-engaged`),
       };
-    if (effects.some((e) => e.kind === 'ignore-speed'))
+    if (!pistolMelee && effects.some((e) => e.kind === 'ignore-speed'))
       ctx = {
         ...ctx,
         modifiers: ctx.modifiers.filter((m) => m.id !== `${command.id}:target-running`),
@@ -4858,7 +4941,7 @@ function resolveAttack(
     canParry: boolean,
     key = 'reaction',
   ): 'DECLINE' | 'DODGE' | 'PARRY' => {
-    if (command.counter) return 'DECLINE';
+    if (command.counter || vulnerableTarget) return 'DECLINE';
     if (command.defense) return command.defense;
     const entry = state.wounds.combat.session.initiativeOrder.find(
       (e) => e.actor.actorId === command.target,
@@ -4905,6 +4988,8 @@ function resolveAttack(
         const request: Parameters<typeof resolveRangedAttack>[1] = {
           id: command.id,
           type: command.calledLocation ? 'called-attack' : 'ranged-attack',
+          ...(vulnerableTarget ? { vulnerableTarget: true } : {}),
+          ...(automaticMiss ? { automaticMiss: true } : {}),
           ...(command.calledLocation ? { calledLocation: command.calledLocation } : {}),
           actor: ref(command.actor),
           target: ref(command.target),
@@ -4944,10 +5029,18 @@ function resolveAttack(
                 },
               }
             : {}),
-          context: command.oneShotOf ? c32Context(context) : context,
+          ...(pistolMelee && arsenalWeapon.properties.some((p) => /^картечь?$/iu.test(p.name))
+            ? { meleeBuckshot: true as const }
+            : {}),
+          context:
+            command.oneShotOf || pistolMelee
+              ? c32Context(context, pistolMelee)
+              : excludePointBlank
+                ? excludeRange(context, 'Решение 17 декабря: в ХтХ нет +30 за стрельбу в упор')
+                : context,
         };
         // ADR 0007: the attack preview stops here, at the attack's own check, before any roll.
-        attackProbe?.('НС', () => prepareRangedAttack(combat, request));
+        attackProbe?.('НС', () => prepareRangedAttack(combat, request), automaticMiss);
         return resolveRangedAttack(
           combat,
           request,
@@ -4991,7 +5084,11 @@ function resolveAttack(
     if (selected.combat.some((e) => e.kind === 'blast-wear') && result.shotsFired > 0)
       state.blastWorn = { ...state.blastWorn, [command.weapon]: true };
     const explosion = selected.combat.find((e) => e.kind === 'weapon-explosion');
-    if (explosion?.kind === 'weapon-explosion' && result.check.rawRoll >= explosion.from) {
+    if (
+      !automaticMiss &&
+      explosion?.kind === 'weapon-explosion' &&
+      result.check.rawRoll >= explosion.from
+    ) {
       logs.push({ type: 'weapon-explosion', weapon: selected.name });
       const inWeapon = resolveBlasts(
         b,
@@ -5007,7 +5104,7 @@ function resolveAttack(
       blasts = [...((blasts as unknown[] | null) ?? []), ...inWeapon];
     }
     const annihilation = selected.combat.find((e) => e.kind === 'annihilation');
-    if (annihilation?.kind === 'annihilation') {
+    if (!automaticMiss && annihilation?.kind === 'annihilation') {
       // Ruling 206: a hit — at the target; a miss scatters by the scheme first.
       const center =
         result.hitsGenerated > 0
@@ -5067,7 +5164,7 @@ function resolveAttack(
     const moduleAtDead =
       !!command.oneShotOf && state.wounds.actors[command.target]?.life.status === 'DEAD';
     if (moduleAtDead) logs.push({ type: 'one-shot-target-down', target: command.target });
-    else if ((blastX || localX) && !result.overheated)
+    else if (!automaticMiss && (blastX || localX) && !result.overheated)
       // «Взрыв» / «Локальный взрыв» (rulings 143–144): hits become blasts around the target;
       // a missed «Взрыв» scatters by the scheme.
       blasts = resolveBlasts(
@@ -5087,7 +5184,7 @@ function resolveAttack(
     // A smoke grenade from a launcher (ruling 167): the cloud where it lands (hit — at the
     // target, miss — scattered by the scheme).
     const smokeX = traits.find((t) => t.name === 'Дымовое')?.value;
-    if (smokeX && !result.overheated) {
+    if (!automaticMiss && smokeX && !result.overheated) {
       const landed =
         (blasts as { at: { x: number; y: number } }[] | null)?.[0]?.at ??
         (result.hitsGenerated > 0
@@ -5228,6 +5325,7 @@ function resolveAttack(
             {
               actor: ref(command.target),
               distance,
+              ...(vulnerableTarget ? { vulnerableTarget: true } : {}),
               ...(meleeAvoidance ? { avoidance: meleeAvoidance } : {}),
             },
           ],
@@ -5235,7 +5333,13 @@ function resolveAttack(
         };
         attackProbe?.('НР', () => {
           const entry = prepareMeleeAttack(combat, request).prepared[0]!;
-          return { characteristic: entry.characteristic, context: entry.context };
+          return {
+            characteristic: entry.characteristic,
+            context: entry.context,
+            ...(entry.target.vulnerableTarget
+              ? { automaticSuccessDegrees: entry.characteristic.result.finalBonus }
+              : {}),
+          };
         });
         return resolveMeleeAttack(combat, request, src);
       });
@@ -5444,6 +5548,7 @@ function resolveAttack(
   return {
     status: 'RESOLVED',
     attack,
+    ...(automaticMiss ? { automaticMiss: blindMissReason } : {}),
     hits: damage,
     reaction: reaction ?? 'declined',
     ...(suppression ? { suppression } : {}),
@@ -6391,24 +6496,61 @@ export function skipOverwatch(b: Battle, command: { watcher: ActorId }) {
   append(b, 'watch-skip', { watcher: command.watcher, actor: w.actor, kind: w.kind });
   return { status: 'RESOLVED' as const };
 }
+// Charge once on the terminal branch, using the current actor after any intervening shot.
+function finishWatchedSprint(state: EngineState, source: DiceSource) {
+  const w = state.pendingWatch;
+  if (!w?.sprintFatigue) return;
+  const combat = state.wounds.combat;
+  const actor = combat.actors[w.actor]!;
+  const updated = {
+    ...combat,
+    actors: { ...combat.actors, [w.actor]: { ...actor, fatigue: actor.fatigue + w.sprintFatigue } },
+  };
+  state.wounds = checkSprintFatigue(
+    { ...state.wounds, combat: updated },
+    ref(w.actor),
+    w.sprintFatigue,
+    source,
+    context(updated, w.actor),
+    w.actionId,
+  );
+}
+
 /**
  * After the overwatch shot the mover goes on from the entry point to the destination if it can
  * (alive, not stunned, not unconscious, still on its feet); another watcher may fire on the
  * rest of the path. `stop` ends the move at the entry point.
  */
-export function continueAfterWatch(b: Battle, command: { actor: ActorId; stop?: boolean }) {
+export function continueAfterWatch(
+  b: Battle,
+  command: { actor: ActorId; stop?: boolean },
+  source: DiceSource = noDice,
+) {
   const state = getEngine(b);
   const w = state.pendingWatch;
   if (!w || w.kind !== 'move' || !w.fired || w.actor !== command.actor)
     throw new Error('Продолжать нечего');
   const next = structuredClone(state);
+  const finish = () => {
+    const rolls: DiceRoll[] = [];
+    finishWatchedSprint(next, {
+      roll(sides) {
+        const value = source.roll(sides);
+        rolls.push({ sides, value });
+        return value;
+      },
+    });
+    delete next.pendingWatch;
+    engines.set(b, next);
+    return w.sprintFatigue ? { fatigueAdded: w.sprintFatigue, rolls } : {};
+  };
   const why = incapacity(b, command.actor);
   const prone = state.wounds.combat.actors[command.actor]?.posture === 'prone';
   const alive = state.wounds.actors[command.actor]?.life.status === 'ALIVE';
   if (command.stop || why || prone || !alive || !w.to) {
-    delete next.pendingWatch;
-    engines.set(b, next);
+    const fatigue = finish();
     append(b, 'watch-continue', {
+      ...fatigue,
       actor: command.actor,
       stopped: true,
       requested: !!command.stop,
@@ -6438,10 +6580,15 @@ export function continueAfterWatch(b: Battle, command: { actor: ActorId; stop?: 
     append(b, 'watch-trigger', { watcher: more.watcher, kind: 'move', actor: command.actor });
     return { status: 'WATCHED' as const, watcher: more.watcher };
   }
+  const fatigue = finish();
   b.positions[command.actor] = { ...w.to };
-  delete next.pendingWatch;
-  engines.set(b, next);
-  append(b, 'watch-continue', { actor: command.actor, stopped: false, requested: false, at: w.to });
+  append(b, 'watch-continue', {
+    ...fatigue,
+    actor: command.actor,
+    stopped: false,
+    requested: false,
+    at: w.to,
+  });
   return { status: 'RESOLVED' as const };
 }
 
@@ -6724,12 +6871,57 @@ export function attack(b: Battle, command: AttackCommand, source: DiceSource, re
     return { status: 'CONTEXT_REQUIRED' as const, reason };
   }
 }
+// C32 concerns this pair only. Posture and the availability of a spare reaction don't decide it.
+function meleeContact(b: Battle, state: EngineState, shooter: ActorId, target: ActorId) {
+  const a = b.positions[shooter],
+    t = b.positions[target];
+  if (!a || !t || shooter === target) return false;
+  const f = fpOf(b, shooter),
+    g = fpOf(b, target);
+  if (
+    Math.abs(a.x - t.x) > (f.width + g.width) / 2 + 1e-6 ||
+    Math.abs(a.y - t.y) > (f.height + g.height) / 2 + 1e-6
+  )
+    return false;
+  const { session } = state.wounds.combat;
+  return [shooter, target].every((id) => {
+    const actor = state.wounds.actors[id];
+    if (actor?.life.status !== 'ALIVE') return false;
+    const active = session.conditions.filter(
+      (c) => c.actor.actorId === id && remainingRounds(c, session.roundNumber) > 0,
+    );
+    // Timed wounds live outside the round tracker. Check actual stun restrictions.
+    return ![...actor.conditions, ...active].some(
+      (c) =>
+        c.type === 'Unconscious' ||
+        c.type === 'Helpless' ||
+        c.type === 'Dead' ||
+        (c.type === 'Stunned' &&
+          c.effects.some(
+            ({ definition: d }) =>
+              d.operation === 'restrict' &&
+              d.target.kind === 'permission' &&
+              d.target.permission === 'reaction',
+          )),
+    );
+  });
+}
+
 /**
  * Rule C32 («Бой»): «Стреляя из пистолета в ближнем бою, персонаж не получает ни бонусов, ни
  * штрафов за дистанцию и прицельные приспособления» — for the module shot (решение 215) the
  * range modifier (point-blank +30 included) is left out; the module pistol has no sights.
  */
-function c32Context<T extends { overrides: readonly unknown[] }>(context: T): T {
+function c32Context<T extends { overrides: readonly unknown[] }>(context: T, ordinary: boolean): T {
+  return excludeRange(
+    context,
+    ordinary
+      ? '«Бой» C32: пистолет в ближнем бою — без поправок дистанции и прицелов'
+      : '«Бой» C32: пистолет в ближнем бою — без поправок дистанции (решение 215)',
+  );
+}
+
+function excludeRange<T extends { overrides: readonly unknown[] }>(context: T, reason: string): T {
   return {
     ...context,
     overrides: [
@@ -6739,7 +6931,7 @@ function c32Context<T extends { overrides: readonly unknown[] }>(context: T): T 
         id: 'ranged:range',
         operation: 'EXCLUDE',
         origin: 'canonical',
-        reason: '«Бой» C32: пистолет в ближнем бою — без поправок дистанции (решение 215)',
+        reason,
       },
     ],
   };
@@ -6792,6 +6984,8 @@ const oneShotCommand = (command: AttackCommand): AttackCommand => ({
 export type AttackPreview =
   | {
       status: 'ready';
+      automaticSuccessDegrees?: number;
+      automaticMiss?: string;
       characteristic: 'НС' | 'НР';
       baseValue: number;
       finalSuper: number;
@@ -6802,12 +6996,14 @@ export type AttackPreview =
     }
   | { status: 'unavailable'; reason: string; diagnostic?: string };
 type PreparedCheck = {
+  automaticSuccessDegrees?: number;
   characteristic: { result: { finalValue: number; finalSuper: number } };
   context: Parameters<typeof checkTarget>[0]['context'];
 };
 /** Set only while `previewAttack` runs: called at the attack's own check, before its roll. */
-let attackProbe: ((characteristic: 'НС' | 'НР', prepare: () => PreparedCheck) => void) | null =
-  null;
+let attackProbe:
+  | ((characteristic: 'НС' | 'НР', prepare: () => PreparedCheck, automaticMiss?: boolean) => void)
+  | null = null;
 class AttackPreviewStop extends Error {
   constructor(readonly preview: AttackPreview) {
     super('attack preview');
@@ -6840,7 +7036,7 @@ export function previewAttack(b: Battle, command: AttackCommand): AttackPreview 
       throw new PreviewNeedsRoll();
     },
   };
-  attackProbe = (characteristic, prepare) => {
+  attackProbe = (characteristic, prepare, automaticMiss) => {
     const prepared = prepare();
     const t = checkTarget({
       baseValue: prepared.characteristic.result.finalValue,
@@ -6849,6 +7045,10 @@ export function previewAttack(b: Battle, command: AttackCommand): AttackPreview 
     });
     throw new AttackPreviewStop({
       status: 'ready',
+      ...(automaticMiss ? { automaticMiss: blindMissReason } : {}),
+      ...(prepared.automaticSuccessDegrees !== undefined
+        ? { automaticSuccessDegrees: prepared.automaticSuccessDegrees }
+        : {}),
       characteristic,
       baseValue: prepared.characteristic.result.finalValue,
       finalSuper: prepared.characteristic.result.finalSuper,
@@ -6935,8 +7135,9 @@ export function nextTurn(b: Battle, source: DiceSource) {
   // waiting for «Частокол» goes back to where it started (its charge never happened).
   if (state.pendingWatch?.kind === 'palisade' && state.pendingWatch.from)
     b.positions[state.pendingWatch.actor] = { ...state.pendingWatch.from };
-  delete state.pendingWatch;
   try {
+    finishWatchedSprint(state, tape);
+    delete state.pendingWatch;
     if (state.turnEnded) delete state.turnEnded;
     else {
       begin(state, tape, logs, b);
@@ -7162,11 +7363,23 @@ function movementGate(state: EngineState, actorId: ActorId) {
   if (state.wounds.actors[actorId]!.life.status !== 'ALIVE')
     throw new ContextRequired('Действия в Agony/Death не разрешаются этим прототипом.');
 }
-function resolveMove(state: EngineState, id: string, actorId: ActorId, mode: MoveMode) {
+function resolveMove(
+  state: EngineState,
+  id: string,
+  actorId: ActorId,
+  mode: MoveMode,
+  deferSprintFatigue = false,
+) {
   const combat = state.wounds.combat;
   const resolved = resolveCombatAction(
     combat,
-    { id, type: mode, actor: ref(actorId), context: context(combat, actorId) },
+    {
+      id,
+      type: mode,
+      actor: ref(actorId),
+      context: context(combat, actorId),
+      ...(deferSprintFatigue ? { deferSprintFatigue } : {}),
+    },
     noDice,
   );
   const result = resolved.result;
@@ -7240,8 +7453,8 @@ export function moveActor(b: Battle, command: MoveCommand, source: DiceSource = 
     const plan = planRoute(b, command.actor, points);
     if (plan.problem?.kind === 'position')
       throw new Error(`Точка назначения недопустима: ${plan.problem.reason}`);
-    const resolved = resolveMove(state, command.id, command.actor, command.mode);
-    const maxDistance = emiMovement(b, state, command.actor, resolved.result.distance);
+    const planned = resolveMove(state, command.id, command.actor, command.mode);
+    const maxDistance = emiMovement(b, state, command.actor, planned.result.distance);
     // Too far is a plain refusal: no rule question arises for a point out of reach.
     if (plan.cost > maxDistance + 1e-9)
       throw new Error(
@@ -7282,23 +7495,41 @@ export function moveActor(b: Battle, command: MoveCommand, source: DiceSource = 
           break;
         }
       }
+    // Overwatch on movement (rulings 177–178): the mover stops at the sector entry point.
+    const watched = fell
+      ? null
+      : (watchersFor(b, state, command.actor, 'move', [from, ...points])[0] ?? null);
+    // A fall is terminal. A sector entry only pauses the sprint. Commit the same OD and reaction.
+    const deferred =
+      watched && b.sprintFatigueRule === 'completion' && command.mode === 'sprint'
+        ? planned.result.fatigueAdded
+        : 0;
+    const resolved = deferred
+      ? resolveMove(state, command.id, command.actor, command.mode, true)
+      : planned;
     const next = structuredClone(state);
     next.wounds = { ...next.wounds, combat: resolved.state };
+    if (b.sprintFatigueRule && command.mode === 'sprint' && resolved.result.fatigueAdded > 0)
+      next.wounds = checkSprintFatigue(
+        next.wounds,
+        ref(command.actor),
+        resolved.result.fatigueAdded,
+        tape,
+        context(resolved.state, command.actor),
+        command.id,
+      );
     next.committed.push(command.id);
     next.moves.push({
       turn: state.wounds.combat.session.turnsStarted,
       actor: command.actor,
       mode: command.mode,
     });
-    // Overwatch on movement (rulings 177–178): the mover stops at the sector entry point.
-    const watched = fell
-      ? null
-      : (watchersFor(b, state, command.actor, 'move', [from, ...points])[0] ?? null);
     if (fell) next.pendingFall = { actor: command.actor, commandId: command.id, zone: fell.id };
     else if (watched) {
       b.positions[command.actor] = watched.at;
       next.pendingWatch = {
         kind: 'move',
+        ...(deferred ? { sprintFatigue: deferred } : {}),
         watcher: watched.watcher,
         actor: command.actor,
         actionId: command.id,
@@ -7745,6 +7976,7 @@ export function turnAction(b: Battle, command: TurnActionCommand, source: DiceSo
       if (!weapon || weapon.owner.actorId !== command.actor)
         throw new Error('Выберите стрелковое оружие этого персонажа');
       if (command.type === 'clear-malfunction') {
+        checkInjurySight(b, state, command.actor);
         const r = clearMalfunction(
           combat,
           {
@@ -8771,6 +9003,7 @@ export function plasmaStandard(
       },
       noDice,
     );
+    checkInjurySight(b, state, command.actor);
     const ns = combatant(b, command.actor).character.characteristics.НС;
     const check = resolveCheck(
       { baseValue: ns.value, finalSuper: ns.super, context: context(combat, command.actor) },

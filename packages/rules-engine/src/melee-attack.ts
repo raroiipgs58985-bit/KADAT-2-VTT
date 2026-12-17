@@ -402,6 +402,9 @@ export function resolveMeleeAttack(
   for (const entry of prepared.prepared) {
     const check = resolveCheck(
       {
+        ...(entry.target.vulnerableTarget
+          ? { automaticSuccessDegrees: entry.characteristic.result.finalBonus }
+          : {}),
         baseValue: entry.characteristic.result.finalValue,
         finalSuper: entry.characteristic.result.finalSuper,
         context: entry.context,

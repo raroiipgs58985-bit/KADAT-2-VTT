@@ -38,15 +38,17 @@ const signed = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0');
 /** Блок «ПОРОГ d100» панели атаки: характеристика, модификаторы ядра, итог (ADR 0007). */
 export function AttackReadout({ preview }: { preview: AttackPreview | null | undefined }) {
   if (!preview) return null;
-  if (preview.status !== 'ready')
+  if (preview.status !== 'ready' || preview.automaticMiss)
     return (
       <section className="kit-screen kit-readout" aria-label="Порог атаки">
         <div className="kit-readout-head">
           <span className="kit-caption">ПОРОГ d100</span>
           <Nixie value="—" label="Порог d100" size="lg" />
         </div>
-        <p className="kit-readout-reason">{preview.reason}</p>
-        {preview.diagnostic && (
+        <p className="kit-readout-reason">
+          {preview.status === 'ready' ? preview.automaticMiss : preview.reason}
+        </p>
+        {preview.status !== 'ready' && preview.diagnostic && (
           <p className="kit-readout-diag detail">Ядро: {preview.diagnostic}</p>
         )}
       </section>

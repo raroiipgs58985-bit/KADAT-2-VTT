@@ -70,6 +70,7 @@ interface AttackDetail {
   weaponName?: string;
   maxHp?: number;
   result: {
+    automaticMiss?: string;
     attack?: { mode?: string; shotsFired?: number; ammoSpent?: number; hitsGenerated?: number };
     hits?: {
       location: string;
@@ -295,6 +296,7 @@ export function describeEntry(
         : '';
       const smokeCloud = (a.result as { smoke?: { radius: number; rounds: number } }).smoke;
       const fire =
+        (a.result.automaticMiss ? a.result.automaticMiss + ' ' : '') +
         (smokeCloud ? `Дым радиусом ${smokeCloud.radius} м на ${smokeCloud.rounds} р. ` : '') +
         ((a.result as { fireCharge?: boolean }).fireCharge
           ? 'Огненный натиск: бег, затем длинная очередь НС+0. '

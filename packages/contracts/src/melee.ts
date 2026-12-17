@@ -176,6 +176,7 @@ export interface MeleeAvoidanceRequest {
 }
 
 export interface MeleeTargetIntent {
+  readonly vulnerableTarget?: true;
   readonly actor: ActorReference;
   readonly distance: number;
   readonly context?: ResolutionContext;

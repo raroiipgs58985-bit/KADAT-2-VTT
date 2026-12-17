@@ -23,7 +23,7 @@ import { clearBraces } from './weapon-actions.js';
 
 export function resolveCombatAction(
   state: CombatActionState,
-  request: ActionRequest,
+  request: ActionRequest & { readonly deferSprintFatigue?: boolean },
   source: DiceSource,
 ): ActionResolution<
   MovementResult | { readonly check?: ReturnType<typeof resolveCheck>['result'] }
@@ -102,7 +102,11 @@ export function resolveCombatAction(
               : 0;
   // «Бой» A46: Sprint +2 Fatigue; talent «Спринт» — 1 (author ruling 26).
   const fatigueAdded =
-    request.type === 'sprint' ? ((actor.talents ?? []).includes('Спринт') ? 1 : 2) : 0;
+    request.type === 'sprint' && !request.deferSprintFatigue
+      ? (actor.talents ?? []).includes('Спринт')
+        ? 1
+        : 2
+      : 0;
   integer(actor.fatigue + fatigueAdded, 'resulting fatigue', 0);
   if (!Number.isFinite(distance)) throw new RangeError('Invalid movement result');
   const posture =

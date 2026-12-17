@@ -19,6 +19,8 @@ export interface RangeResult {
 }
 
 export interface RangedAttackRequest extends ActionRequest {
+  readonly vulnerableTarget?: true;
+  readonly automaticMiss?: true;
   readonly type: 'ranged-attack' | 'called-attack';
   readonly target: ActorReference;
   readonly weaponId: string;
@@ -63,6 +65,8 @@ export interface RangedAttackRequest extends ActionRequest {
    * this turn — no ОД, not a new attack; a test of its own (НС).
    */
   readonly oneShotModule?: { readonly primaryId: string };
+  /** C32: touching large combatants may have centres more than 3 m apart. */
+  readonly meleeBuckshot?: true;
 }
 
 export interface HitLocationResult {

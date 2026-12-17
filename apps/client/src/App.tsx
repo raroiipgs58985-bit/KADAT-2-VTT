@@ -962,14 +962,28 @@ export function App() {
                         <button
                           type="button"
                           className="primary"
-                          onClick={() => run((b) => continueAfterWatch(b, { actor: w.actor }))}
+                          onClick={() =>
+                            run((b) =>
+                              continueAfterWatch(
+                                b,
+                                { actor: w.actor },
+                                { roll: (sides) => source().roll(sides) },
+                              ),
+                            )
+                          }
                         >
                           Продолжить движение
                         </button>
                         <button
                           type="button"
                           onClick={() =>
-                            run((b) => continueAfterWatch(b, { actor: w.actor, stop: true }))
+                            run((b) =>
+                              continueAfterWatch(
+                                b,
+                                { actor: w.actor, stop: true },
+                                { roll: (sides) => source().roll(sides) },
+                              ),
+                            )
                           }
                         >
                           Остановиться здесь

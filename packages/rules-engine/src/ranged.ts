@@ -163,7 +163,13 @@ export function prepareRangedAttack(
     throw new Error('Invalid Called Attack mode/location');
   if (!called && request.calledLocation)
     throw new Error('Ordinary attack cannot select a location');
-  const range = resolveRange(request.distance, effective.profile.optimalRange);
+  const measured = resolveRange(request.distance, effective.profile.optimalRange);
+  const range = request.meleeBuckshot
+    ? { ...measured, band: 'point-blank' as const, modifier: 0 }
+    : measured;
+  // «Раны и лечение» B11/B13: use the effective weapon range before modifier overrides.
+  const close = measured.band === 'point-blank' || measured.band === 'short';
+  const automaticSuccess = request.vulnerableTarget && !request.automaticMiss && close;
   const familyModifier = effective.profile.modeModifiers?.[request.mode];
   const modeModifier =
     familyModifier !== undefined
@@ -177,6 +183,9 @@ export function prepareRangedAttack(
   const modifiers = [
     ...request.context.modifiers,
     ruleModifier('ranged:range', range.modifier),
+    ...(request.vulnerableTarget && !close
+      ? [ruleModifier('ranged:helpless-or-unconscious', 30)]
+      : []),
     ruleModifier('ranged:mode', modeModifier),
     ...(request.oneHanded && isBasic(weaponClass) ? [ruleModifier('ranged:one-handed', -20)] : []),
     ...(isHeavy(weaponClass) && !supported ? [ruleModifier('ranged:unbraced-heavy', -30)] : []),
@@ -334,6 +343,7 @@ export function prepareRangedAttack(
     effective,
     range,
     modeModifier,
+    ...(automaticSuccess ? { automaticSuccessDegrees: characteristic.result.finalBonus } : {}),
     context,
     window,
     action,
@@ -356,6 +366,10 @@ export function resolveRangedAttack(
   const check = resolveCheck(
     {
       baseValue: prepared.characteristic.result.finalValue,
+      ...(prepared.automaticSuccessDegrees !== undefined
+        ? { automaticSuccessDegrees: prepared.automaticSuccessDegrees }
+        : {}),
+      ...(request.automaticMiss ? { automaticFailure: true } : {}),
       finalSuper: prepared.characteristic.result.finalSuper,
       context: prepared.context,
     },
@@ -364,9 +378,12 @@ export function resolveRangedAttack(
   // Default 96+; «Надежное» 100, «Ненадежное» 81+ (ruling 69).
   // «Перегрев» (ruling 137): on 91+ (talent: 99+) the weapon does not fire at all.
   const overheatRolled =
-    hasTrait(prepared.traits, 'Перегрев') && check.result.rawRoll >= (request.overheatFrom ?? 91);
+    !request.automaticMiss &&
+    hasTrait(prepared.traits, 'Перегрев') &&
+    check.result.rawRoll >= (request.overheatFrom ?? 91);
   const overheated = overheatRolled && !request.ignoreOverheat;
-  const jamRolled = !overheated && isMalfunction(prepared.traits, check.result.rawRoll);
+  const jamRolled =
+    !request.automaticMiss && !overheated && isMalfunction(prepared.traits, check.result.rawRoll);
   const malfunction = jamRolled && !request.ignoreMalfunction;
   // «Шквал лазогня»: +1 degree for burst hits, only on a success (ruling 127).
   const burstDegrees =

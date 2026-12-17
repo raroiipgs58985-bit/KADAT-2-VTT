@@ -71,6 +71,8 @@ export interface BattleWeapon {
   spares: number | null;
   /** Combat effects of the workshop attachments and pattern (ruling 194). */
   combat: readonly CombatEffect[];
+  /** C32 preserves ammunition bonuses even when a sight gives the same bonus. */
+  cartridgeCombat?: readonly CombatEffect[];
   /** Power modes chosen with the attack (ruling 197); empty — none. */
   powerModes: readonly PowerMode[];
   /** An underbarrel weapon mounted on this weapon (ruling 197): in hand with it, not alone. */
@@ -119,6 +121,9 @@ export function battleWeapons(b: Battle, owner?: ActorId): BattleWeapon[] {
         count: w.count ?? 1,
         spares: w.spares ?? null,
         combat: built?.combat ?? [],
+        ...(loaded && w.cartridge && arsenal?.weaponClass === 'П' && b.pistolMeleeRule
+          ? { cartridgeCombat: workshop(loaded, { cartridge: w.cartridge }).combat }
+          : {}),
         powerModes: loaded ? powerModes(loaded, w.mods ?? [], w.pattern) : [],
         ...(loaded && w.mods?.includes(MAG)
           ? {
@@ -280,6 +285,14 @@ export interface Battle {
    * replay saved before that ruling: the dodge goes as recorded, without the question.
    */
   unseenRule?: 'stealth-result';
+  pistolMeleeRule?: 'contact';
+  /** Owner ruling, 17 December. Absent in F53 and original C32 replays. */
+  shootingMeleeRule?: 'own-contact';
+  stunnedTargetRule?: 'include-wounds';
+  sprintFatigueRule?: 'threshold' | 'completion';
+  vulnerableTargetRule?: 'b11-b13';
+  carefulAimRule?: 'target-speed';
+  injuryBlindRule?: 'ns' | 'ns-spend';
   hp: Record<ActorId, number>;
   ammo: Record<WeaponId, number | null>;
   /** Weapons knocked out of the hand lying on the map (ruling 108), centre in metres. */
@@ -372,6 +385,13 @@ export function createBattle(
     reactionRule: 'own-turn',
     consequenceRule: 'eyes-head-joints-torso',
     unseenRule: 'stealth-result',
+    pistolMeleeRule: 'contact',
+    shootingMeleeRule: 'own-contact',
+    stunnedTargetRule: 'include-wounds',
+    sprintFatigueRule: 'completion',
+    vulnerableTargetRule: 'b11-b13',
+    carefulAimRule: 'target-speed',
+    injuryBlindRule: 'ns-spend',
     hp,
     ammo: {},
     log: [],
