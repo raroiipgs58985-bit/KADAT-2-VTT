@@ -82,8 +82,8 @@
   }
 
   function buildShell() {
-    const footer = document.querySelector(".page-footer");
-    if (!footer || document.querySelector("#regiment-builder-view")) return;
+    const editorRoot = document.querySelector(".crt-editor-content");
+    if (!editorRoot || document.querySelector("#regiment-builder-view")) return;
 
     const section = document.createElement("section");
     section.id = "regiment-builder-view";
@@ -139,9 +139,7 @@
         </section>
       </section>
     `;
-    (document.querySelector(".console-screen") ?? footer.parentElement).insertBefore(
-      section, document.querySelector(".console-screen") ? null : footer,
-    );
+    editorRoot.append(section);
 
     refs.section = section;
     refs.form = section.querySelector("#regiment-form");

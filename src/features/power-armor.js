@@ -41,8 +41,8 @@
       .join("");
 
   function buildShell() {
-    const footer = document.querySelector(".page-footer");
-    if (!footer || document.querySelector("#power-armor-builder-view")) return;
+    const editorRoot = document.querySelector(".crt-editor-content");
+    if (!editorRoot || document.querySelector("#power-armor-builder-view")) return;
     const section = document.createElement("section");
     section.id = "power-armor-builder-view";
     section.className = "builder-view power-armor-builder-view hidden";
@@ -68,9 +68,7 @@
       </form>
       <aside id="armor-summary" class="station-telemetry feature-summary" aria-label="Текущая конфигурация брони"></aside></div>
       <section id="power-armor-result-view" class="result-view hidden" aria-live="polite"><div class="result-toolbar"><button id="pa-return" type="button" class="secondary">Вернуться к редактированию</button><div class="result-document-code"><span>ТЕХНИЧЕСКИЙ ФОРМУЛЯР</span><strong id="pa-code">ARM-000000</strong></div></div><section class="panel result-panel" tabindex="-1"><div id="pa-result"></div></section></section>`;
-    (document.querySelector(".console-screen") ?? footer.parentElement).insertBefore(
-      section, document.querySelector(".console-screen") ? null : footer,
-    );
+    editorRoot.append(section);
     refs.section = section;
     refs.form = section.querySelector("#power-armor-form");
     refs.stage = section.querySelector("#power-armor-stage");

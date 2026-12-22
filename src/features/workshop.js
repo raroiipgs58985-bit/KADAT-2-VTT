@@ -760,8 +760,8 @@
   }
 
   function buildShell() {
-    const footer = document.querySelector('.page-footer');
-    if (!footer || document.querySelector('#workshop-view')) return;
+    const editorRoot = document.querySelector(".crt-editor-content");
+    if (!editorRoot || document.querySelector("#workshop-view")) return;
     const section = document.createElement('section');
     section.id = 'workshop-view';
     section.className = 'builder-view workshop-view hidden';
@@ -778,9 +778,7 @@
       </div>
       <section id="workshop-armour" class="panel dossier-section" aria-labelledby="ws-armour-heading" hidden></section>
       <section id="workshop-saved" class="panel dossier-section" hidden></section>`;
-    const screen = document.querySelector('.console-screen');
-    if (screen) screen.append(section);
-    else footer.insertAdjacentElement('beforebegin', section);
+    editorRoot.append(section);
     const stations = section.querySelector('.console-stations');
     stations.addEventListener('click', (event) => {
       const selected = event.target.closest('button');

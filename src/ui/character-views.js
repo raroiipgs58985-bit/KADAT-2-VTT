@@ -643,46 +643,22 @@
   }
   function review(d, c, engine, panels = {}) {
     const errors = engine.validate(d);
-    const statRows = Object.entries(c.stats).map(([code, value]) =>
-      `<div><dt title="${esc(statNames[code])}">${esc(code)}</dt><dd>${U.segments(value, U.statScale(c.stats), statNames[code])}<strong>${n(value)}</strong></dd></div>`
-    ).join("");
-    const list = steps.slice(0, 4).map(([name], index) => {
-      const pending = errors.filter((error) => error.step === index).length;
-      return `<button type="button" data-wizard-go="${index}"><span>${esc(name)}</span><span aria-label="${pending ? "Замечаний: " + pending : "Заполнено"}">${pending || "✓"}</span></button>`;
-    }).join("");
-    return `<div class="dossier-device" data-device-view="profile">
-      <header class="device-nameplate"><strong>КАДАТ <span> / РЕЕСТР ЛИЧНОГО СОСТАВА</span></strong><span class="device-lamp">${errors.length ? "К заполнению: " + errors.length : "Готово"}</span></header>
-      <div class="device-bezel"><div class="device-glass">
-        <div class="device-internal">
-          <nav class="device-index" aria-label="Реестр досье">
-            <h3>Реестр</h3>${list}
-            <button type="button" data-device-key="augmetics">Аугметика <span aria-hidden="true">›</span></button>
-            <button type="button" data-device-key="builds">Сборки <span aria-hidden="true">›</span></button>
-            <button type="button" data-open-mode="regiment">Полк <span aria-hidden="true">›</span></button>
-          </nav>
-          <section class="device-profile" aria-label="Скан персонажа">
-            <div class="device-identity">
-              <h2 id="stage-title" tabindex="-1"><span>Досье</span>${esc(c.name)}</h2>
-              <p>${esc(c.race.name)} · ${esc(c.specialty.name)}</p>
-            </div>
-            <figure class="device-scan"><img src="assets/dossier-operator.svg" width="240" height="240" alt=""><figcaption>${esc(c.world.name)}</figcaption></figure>
-            <dl class="device-numbers"><div><dt>Раны</dt><dd>${n(c.wounds)}</dd></div><div><dt>Осталось ОО</dt><dd>${n(c.availableXp)}</dd></div></dl>
-          </section>
-          <section class="device-instruments" aria-label="Приборы">
-            <h3>Телеметрия</h3><dl class="scan-telemetry">${statRows}</dl>
-            <details><summary>Опыт и расходы</summary>${U.xpSummary(c, true)}</details>
-          </section>
-          <section class="device-options device-augmetics"><h3>Аугметика</h3>${panels.augmetics || "<p>Сначала выберите импланты в снаряжении.</p>"}</section>
-          <section class="device-options device-builds"><h3>Сборки</h3>${panels.builds || "<p>Оружейные сборки выбираются здесь после сохранения в мастерской.</p>"}</section>
-        </div>
-      </div></div>
-      <nav class="device-keys" aria-label="Клавиши досье">
-        <button type="button" data-device-key="profile" aria-pressed="true"><span aria-hidden="true">▣</span>Досье</button>
-        <button type="button" data-device-key="data" aria-pressed="false"><span aria-hidden="true">▥</span>Приборы</button>
-        <button type="button" data-device-key="index" aria-pressed="false"><span aria-hidden="true">☷</span>Реестр</button>
-        <button type="submit" aria-label="Сформировать персонажа"><span aria-hidden="true">↵</span>Создать</button>
+    return `<section class="crt-review" aria-label="Досье персонажа">
+      <nav class="crt-review-tabs" aria-label="Раздел досье">
+        <button type="button" data-crt-dossier-tab="profile" aria-pressed="true">Профиль</button>
+        <button type="button" data-crt-dossier-tab="augmetics" aria-pressed="false">Аугметика</button>
+        <button type="button" data-crt-dossier-tab="builds" aria-pressed="false">Сборки</button>
       </nav>
-    </div>`;
+      <section class="crt-review-panel" data-crt-dossier-panel="profile">
+        <div class="crt-review-identity"><h2 id="stage-title" tabindex="-1">${esc(c.name)}</h2><p>${esc(c.race.name)} · ${esc(c.specialty.name)}</p><p>${esc(c.world.name)}</p></div>
+        <img class="crt-review-portrait" src="assets/bridge-scan.svg" alt="Эмблема личного дела Кадата">
+        ${U.status(errors.length ? `К заполнению: ${errors.length}` : "Готово к формированию", errors.length ? "warning" : "valid")}
+        <details><summary>Опыт и расходы</summary>${U.xpSummary(c, true)}</details>
+        <button type="button" data-open-mode="regiment">Перейти к полку</button>
+      </section>
+      <section class="crt-review-panel" data-crt-dossier-panel="augmetics" hidden><h3>Аугметика</h3>${panels.augmetics || "<p>Сначала выберите импланты в снаряжении.</p>"}</section>
+      <section class="crt-review-panel" data-crt-dossier-panel="builds" hidden><h3>Сборки</h3>${panels.builds || "<p>Оружейные сборки выбираются здесь после сохранения в мастерской.</p>"}</section>
+    </section>`;
   }
   function live(d, c, errors) {
     return `<div class="live-heading"><span class="card-eyebrow">ЛИЧНОЕ ДЕЛО / PERSONNEL</span></div><h2>${esc(d.name || "Новое личное дело")}</h2><p class="muted">${esc(c.race.name)} · ${esc(c.specialty.name)}</p>${U.recordFacts(

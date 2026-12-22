@@ -53,8 +53,8 @@
       : DATA.findByRoll(DATA.features, state.featureRoll);
 
   function buildShell() {
-    const footer = document.querySelector(".page-footer");
-    if (!footer || document.querySelector("#xeno-builder-view")) return;
+    const editorRoot = document.querySelector(".crt-editor-content");
+    if (!editorRoot || document.querySelector("#xeno-builder-view")) return;
     const section = document.createElement("section");
     section.id = "xeno-builder-view";
     section.className = "builder-view xeno-builder-view hidden";
@@ -100,9 +100,7 @@
           <div id="xeno-result"></div>
         </section>
       </section>`;
-    (document.querySelector(".console-screen") ?? footer.parentElement).insertBefore(
-      section, document.querySelector(".console-screen") ? null : footer,
-    );
+    editorRoot.append(section);
 
     refs.section = section;
     refs.form = section.querySelector("#xeno-form");

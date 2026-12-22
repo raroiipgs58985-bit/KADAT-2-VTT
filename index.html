@@ -193,7 +193,6 @@ body[data-registry-mode=regiment] [data-bridge-host] #main-content {
  [data-bridge-host] #main-content #regiment-builder-view .regiment-progress{position:sticky;top:0}
 }
 
-body.station-app [data-bridge-host] .device-keys button { touch-action: manipulation }
 body:has(#console-start)>:not(#console-start,dialog) {visibility:hidden}
 #console-start {position:fixed;inset:0;z-index:2147483647;background:#070b0b;color:#acf5d3;display:grid;place-content:center;justify-items:center;gap:16px;font:16px monospace}
 #console-start b {letter-spacing:.25em;color:#ffcc75}
@@ -214,18 +213,18 @@ body:has(#console-start)>:not(#console-start,dialog) {visibility:hidden}
 <link rel="preload" as="script" href="src/domain/power-armor.js?v=2.1.0-20260917">
 <link rel="preload" as="script" href="src/domain/character.js?v=2.1.0-skill-identity">
 <link rel="preload" as="script" href="src/ui/shared.js?v=2.1.0-review-2">
-<link rel="preload" as="script" href="src/ui/modes.js?v=2.1.0-20260917">
+<link rel="preload" as="script" href="src/ui/modes.js?v=crt-clean-1">
 <link rel="preload" as="script" href="src/services/exports.js?v=2.1.0-20260917">
 <link rel="preload" as="script" href="src/services/xlsx.js?v=2.1.0-20260917">
 <link rel="preload" as="script" href="src/services/vtt-export.js?v=2.1.0-20260917">
 <link rel="preload" as="script" href="src/domain/augmetics.js?v=2.1.0-20261218">
-<link rel="preload" as="script" href="src/ui/character-views.js?v=2.1.0-device">
-<link rel="preload" as="script" href="src/features/character.js?v=2.1.0-device">
-<link rel="preload" as="script" href="pulse-crt.js"><style>@media(min-width:781px){
+<link rel="preload" as="script" href="src/ui/character-views.js?v=crt-clean-1">
+<link rel="preload" as="script" href="src/features/character.js?v=crt-clean-1">
+<link rel="preload" as="script" href="pulse-crt.js?v=crt-clean-1"><style>@media(min-width:781px){
 body.station-app [data-bridge-host] #main-content#main-content#main-content {
  position:absolute!important;inset:0;pointer-events:none;zoom:1!important;--type:clamp(12px,.79cqw,18px);
  & :is(.station-switch,.mobile-record-strip){display:none!important}
- & :is(.station-grid,.builder-view,.console-grid,.console-screen,.hardware-shell){position:static!important;contain:none!important;container-type:normal!important;transform:none!important;overflow:visible!important;min-height:0!important}
+ & :is(.station-grid,.builder-view,.console-screen){position:static!important;contain:none!important;container-type:normal!important;transform:none!important;overflow:visible!important;min-height:0!important}
  & :where(.station-work,.station-list,.station-telemetry,#workshop-armour,#workshop-saved,#result-view,.console-stations,.backup-menu[open] .file-actions){
  position:absolute!important;inset:27% auto auto 35.5%!important;width:30.6%!important;height:39.5%!important;box-sizing:border-box!important;min-height:0!important;min-width:0!important;max-height:none!important;max-width:none!important;overflow:auto!important;scrollbar-width:thin;scrollbar-color:#639c5e #071609;pointer-events:auto!important;background:linear-gradient(130deg,#0d2c11fa,#031407fc)!important;color:#d5f5cb!important;box-shadow:none!important;border:0!important;border-radius:.6cqw!important;margin:0!important;padding:.65cqw!important;overscroll-behavior:contain;
  & *{min-width:0;max-width:100%;overflow-wrap:anywhere;font-size:var(--type)!important;line-height:1.27!important;letter-spacing:normal!important}
@@ -284,7 +283,45 @@ body.station-app [data-bridge-host] #main-content#main-content#main-content {
  & #armor-summary :is(.technical-board,.instrument-heading){grid-template-columns:1fr;gap:.15cqw;padding:0}
  & #armor-summary .instrument-heading small{display:none}
 }}
-</style></head>
+</style>
+<style id="crt-only-layout">
+body.station-app{margin:0;background:#070b0b;overflow:hidden}
+body.station-app #main-content.crt-editor-root{position:relative;display:block;width:100%;max-width:none;min-width:0;min-height:0;margin:0;padding:0;border:0;background:none;box-shadow:none}
+body.station-app #main-content .crt-files{height:0;min-height:0;position:static;background:none;border:0;padding:0;margin:0}
+body.station-app #main-content .crt-editor-content{position:static;display:block;min-width:0;max-width:none;margin:0;padding:0;background:none;border:0;box-shadow:none;transform:none;contain:none}
+#main-content .crt-review{display:block;width:100%;min-width:0;max-width:100%;background:none;border:0;box-shadow:none}
+#main-content .crt-review-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:0 0 8px}
+#main-content .crt-review-tabs button{min-width:0;white-space:normal;overflow-wrap:normal;word-break:normal;background:#152f20;color:#d9f6cc;border:1px solid #547a4c;padding:5px;font:600 14px/1.2 system-ui}#main-content .crt-review-tabs button[aria-pressed=true]{background:#314b20;color:#ffe4a0;border-color:#96ab59}
+#main-content .crt-review-panel{min-width:0;width:100%;max-width:100%;margin:0;background:transparent}
+#main-content .crt-review-panel[hidden]{display:none!important}
+#main-content .crt-review-identity{display:grid;gap:4px;margin:0 0 10px}
+#main-content .crt-review-identity h2{white-space:normal;overflow-wrap:break-word}
+#main-content .crt-review-portrait{display:block;width:100%;max-width:180px;height:auto;max-height:150px;object-fit:contain;margin:5px auto}
+#main-content .crt-review-facts{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin:8px 0}
+#main-content .crt-review-facts dt{min-width:0;overflow-wrap:break-word}
+#main-content .crt-review-facts dd{margin:0;text-align:right}
+[data-bridge-host] #system-feedback{position:absolute!important;inset:auto 16px 16px auto!important;max-width:min(280px,80vw);border-radius:4px;z-index:90;pointer-events:none}
+#main-content .app-notice:not(.hidden){position:absolute;top:2%;left:30%;right:30%;z-index:100;pointer-events:none;margin:0;max-height:110px;overflow:auto}
+@media(min-width:781px){
+body.station-app [data-bridge-host] #main-content#main-content#main-content#main-content{position:relative!important;inset:auto!important;width:100%!important;height:100%!important;max-width:none!important;margin:0!important;padding:0!important;transform:none!important;contain:none!important;overflow:clip!important}
+body.station-app [data-bridge-host] #main-content#main-content#main-content#main-content :is(.crt-editor-content,.station-grid,.builder-view){position:static!important;contain:none!important;transform:none!important;overflow:visible!important;margin:0!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important}
+body.station-app [data-bridge-host] #main-content#main-content#main-content#main-content :is(.station-list,.station-telemetry,.station-work,#result-view,#workshop-saved,#workshop-armour,.console-stations){overflow-x:hidden!important;overscroll-behavior:contain;min-width:0!important;max-width:none!important}
+body.station-app [data-bridge-host] #main-content#main-content#main-content#main-content :is(.station-list,.station-telemetry){background:#071b0df7!important;transform:none!important}
+body.station-app [data-bridge-host] #main-content#main-content#main-content#main-content .station-telemetry .record-facts>div{display:block!important;overflow-wrap:break-word!important}
+body.station-app [data-bridge-host] #main-content#main-content#main-content#main-content .station-telemetry .record-facts :is(dt,dd){display:block!important;white-space:normal!important;text-align:left!important;margin:0!important;overflow-wrap:break-word!important;max-width:100%!important}
+body.station-app [data-bridge-host] #main-content#main-content#main-content#main-content .station-telemetry .record-facts dd{padding-bottom:.25cqw;color:#e3ffb2}
+body.station-app [data-bridge-host] #main-content#main-content#main-content#main-content .station-telemetry .xp-ledger>div{display:block!important}
+body.station-app [data-bridge-host] #main-content#main-content#main-content#main-content .station-list .wizard-step-copy strong{overflow-wrap:normal!important;word-break:normal!important;hyphens:auto}
+body.station-app [data-bridge-host] #main-content#main-content#main-content#main-content :is(.crt-review-identity,.crt-review-panel,.crt-review-facts){min-width:0!important;width:100%!important}
+#main-content .crt-review-portrait{max-height:6.5cqw}
+}
+@media(max-width:780px){
+#main-content .crt-review-tabs button{min-height:42px}
+#main-content .crt-editor-content{overflow-x:hidden}
+#main-content .app-notice:not(.hidden){position:relative;inset:auto;max-height:none;pointer-events:auto}
+}
+</style>
+</head>
   <body class="console-app station-app" data-registry-mode="character"><div id="console-start" role="status"><b>КАДАТ</b><span>Подключение к пульту…</span><button hidden>Повторить</button></div><script>(function connect(file) {
   const status = document.getElementById("console-start");
   const fail = () => {
@@ -332,18 +369,8 @@ body.station-app [data-bridge-host] #main-content#main-content#main-content {
 <link onerror="this.dataset.failed=1" rel="stylesheet" href="styles/workspace.css?v=2.1.0-20261219" />
 <link onerror="this.dataset.failed=1" rel="stylesheet" href="styles/console.css?v=2.1.0-regiment-new" />
 <link onerror="this.dataset.failed=1" rel="stylesheet" href="styles/stations.css?v=1" />
-<link onerror="this.dataset.failed=1" rel="stylesheet" href="styles/terminal.css?v=2" />
-<link onerror="this.dataset.failed=1" rel="stylesheet" href="styles/hardware.css?v=1" />
-<link onerror="this.dataset.failed=1" rel="stylesheet" href="styles/dossier-device.css?v=1" />
-    <a class="skip-link" href="#main-content">К содержимому</a>
-    <main class="page" id="main-content">
-      <header class="hero" id="console-masthead">
-        <a class="brand" href="./" aria-label="Кадат — начало"
-          ><img src="assets/administratum-skull.svg" width="32" height="32" alt="" /><span
-            >КАДАТ<small>Полевой терминал</small></span
-          ></a
-        >
-        <a class="header-vtt" href="../" aria-label="Открыть KADAT VTT">VTT</a>
+<main id="main-content" class="crt-editor-root">
+      <div id="console-masthead" class="crt-files">
         <details class="backup-menu">
           <summary>Черновики</summary>
           <div class="file-actions" role="group" aria-label="Файлы и отложенные черновики">
@@ -356,43 +383,10 @@ body.station-app [data-bridge-host] #main-content#main-content#main-content {
             <input id="backup-file" type="file" accept=".json,application/json" hidden />
           </div>
         </details>
-      </header>
-      <div id="app-notice" class="app-notice hidden" role="status" aria-live="polite"></div>
-      <div class="hardware-shell">
-      <aside class="hardware-unit hardware-gauge" aria-label="Состояние сеанса">
-        <div class="hardware-meter"><span>Активный модуль</span><strong data-hardware-mode>Персонаж</strong></div>
-        <div class="hardware-meter"><span>Показания</span><strong data-hardware-reading>Осталось 937,5 ОО</strong></div>
-        <div class="hardware-vents" aria-hidden="true"></div>
-      </aside>
-      <div class="console-grid">
-      <nav id="registry-mode-switch" class="registry-mode-switch" aria-label="Режим генератора">
-        <button type="button" class="is-active" data-registry-mode="character" aria-pressed="true">
-          <strong>Персонаж</strong>
-        </button>
-        <button type="button" data-registry-mode="regiment" aria-pressed="false">
-          <strong>Полк</strong>
-        </button>
-        <button type="button" data-registry-mode="xeno" aria-pressed="false">
-          <strong>Ксенос</strong>
-        </button>
-        <button type="button" data-registry-mode="power-armor" aria-pressed="false">
-          <strong>Серво-броня</strong>
-        </button>
-        <button type="button" data-registry-mode="workshop" aria-pressed="false">
-          <strong>Мастерская</strong>
-        </button>
-      </nav>
-      <div class="console-screen">
-      <div class="workspace-heading">
-        <div>
-          <p class="eyebrow" id="registry-authority">ADEPTUS ADMINISTRATUM / PERSONNEL REGISTRY</p>
-          <h1 id="mode-caption">Создание персонажа</h1>
-          <p class="workspace-description" id="registry-description">
-            Личное дело · происхождение, назначение и развитие
-          </p>
-        </div>
-        <span id="save-status" class="save-status" role="status">Новый черновик</span>
       </div>
+      <span id="save-status" hidden role="status">Новый черновик</span>
+      <div id="app-notice" class="app-notice hidden" role="status" aria-live="polite"></div>
+      <div class="console-screen crt-editor-content">
       <section id="builder-view" class="station-grid character-workspace" data-station-root>
         <nav
           id="wizard-progress"
@@ -438,18 +432,6 @@ body.station-app [data-bridge-host] #main-content#main-content#main-content {
         <div id="result" class="panel character-card"></div>
       </section>
       </div>
-      </div>
-      <aside class="hardware-unit hardware-drive" aria-label="Черновик">
-        <div class="hardware-meter"><span>Локальная запись</span><strong data-hardware-save>Новый черновик</strong></div>
-        <button type="button" class="hardware-key" data-hardware-files>Черновики</button>
-        <div class="hardware-vents" aria-hidden="true"></div>
-      </aside>
-      </div>
-      <footer class="page-footer">
-        <a href="../" id="back-to-vtt">← В KADAT VTT</a>
-        <span>КАДАТ · СИСТЕМА К100 <small>REGISTRUM / 2.1</small></span
-        ><span>Черновики хранятся в этом браузере.<br />Резервная копия сохраняется в JSON.</span>
-      </footer>
     </main>
     <div
       id="system-feedback"
@@ -945,6 +927,8 @@ h2 { margin: 0; font: inherit; }
  .machine:has([data-command=workshop][aria-current]) .port-bottom{visibility:hidden}
  .machine:has(:is([data-command=regiment],[data-command=xeno],[data-command=power-armor],[data-command=workshop])[aria-current]) :is(.totals,.funds){visibility:hidden}
 }}
+
+@media(min-width:781px){.bridge:has(.overlay:not([hidden])) .hud.editing .editor-scroll{position:relative;isolation:isolate;width:100%;height:100%;overflow:clip}.bridge:has(.overlay:not([hidden])) .hud.editing .workspace{position:absolute;inset:0}.bridge:has(.overlay:not([hidden])) .hud.editing{position:relative;overflow:clip}}
 </style></template><template id="console-startup"><script src="src/services/store.js?v=2.1.0-20260917"></script>
     <script src="src/services/schemas.js?v=2.1.0-20260917"></script>
     <script src="src/services/storage.js?v=2.1.0-regiment-new"></script>
@@ -959,22 +943,21 @@ h2 { margin: 0; font: inherit; }
     <script src="src/domain/power-armor.js?v=2.1.0-20260917"></script>
     <script src="src/domain/character.js?v=2.1.0-skill-identity"></script>
     <script src="src/ui/shared.js?v=2.1.0-review-2"></script>
-    <script src="src/ui/modes.js?v=2.1.0-20260917"></script>
+    <script src="src/ui/modes.js?v=crt-clean-1"></script>
     <script src="src/services/exports.js?v=2.1.0-20260917"></script>
     <script src="src/services/xlsx.js?v=2.1.0-20260917"></script>
     <script src="src/services/vtt-export.js?v=2.1.0-20260917"></script>
     <script src="src/domain/augmetics.js?v=2.1.0-20261218"></script>
-    <script src="src/ui/character-views.js?v=2.1.0-device"></script>
-    <script src="src/features/character.js?v=2.1.0-device"></script>
-    <script src="pulse-crt.js"></script></template><template id="console-editors"><script src="src/features/regiment.js?v=2.1.0-stations"></script>
-    <script src="src/features/xeno.js?v=2.1.0-stations"></script>
-    <script src="src/features/power-armor.js?v=2.1.0-stations"></script>
+    <script src="src/ui/character-views.js?v=crt-clean-1"></script>
+    <script src="src/features/character.js?v=crt-clean-1"></script>
+    <script src="pulse-crt.js?v=crt-clean-1"></script></template><template id="console-editors"><script src="src/features/regiment.js?v=crt-clean-1"></script>
+    <script src="src/features/xeno.js?v=crt-clean-1"></script>
+    <script src="src/features/power-armor.js?v=crt-clean-1"></script>
     <script src="src/catalogs/arsenal-workshop.js?v=2.1.0-review-2"></script>
-    <script src="src/features/workshop.js?v=2.1.0-stations"></script>
+    <script src="src/features/workshop.js?v=crt-clean-1"></script>
     <script src="src/services/workspace.js?v=2.1.0-20260917"></script>
     <script src="src/ui/console-picker.js?v=2.1.0-review-2"></script>
     <script src="src/ui/stations.js?v=2.1.0-terminal"></script>
-    <script src="src/ui/terminal.js?v=3"></script>
     </template><script>/* Wait for the preceding stylesheets before DOMContentLoaded. */</script>
   </body>
 </html>

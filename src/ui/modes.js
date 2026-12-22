@@ -60,30 +60,10 @@
     current = id;
     showSaveState();
     for (const [key, config] of registry) config.show(key === id);
-    for (const button of document.querySelectorAll(
-      "button[data-registry-mode]",
-    )) {
-      button.classList.toggle("is-active", button.dataset.registryMode === id);
-      button.setAttribute(
-        "aria-pressed",
-        String(button.dataset.registryMode === id),
-      );
-    }
     document.body.dataset.registryMode = id;
-    document.querySelector("#mode-caption").textContent =
-      registry.get(id).title;
-    const [authority, description] = labels[id] ?? labels.character;
-    document.querySelector("#registry-authority").textContent = authority;
-    document.querySelector("#registry-description").textContent = description;
     root.KadatUI.announce(registry.get(id).title, "active", "ARCHIVE ACCESSED");
     window.scrollTo({ top: 0, behavior: "instant" });
   }
-  document
-    .querySelector("#registry-mode-switch")
-    .addEventListener("click", (event) => {
-      const button = event.target.closest("[data-registry-mode]");
-      if (button) open(button.dataset.registryMode);
-    });
   root.addEventListener("kadat:storage-saved", (event) => {
     const id = savedModes.get(event.detail);
     if (id) saveStates.set(id, "Черновик сохранён");

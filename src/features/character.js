@@ -84,7 +84,7 @@
       ui.step === 4 ? content :
         `<header class="stage-heading"><div class="stage-index" aria-label="Этап ${ui.step + 1} из 5">${ui.step + 1}/5</div><div><h2 tabindex="-1" id="stage-title">${V.steps[ui.step][0]}</h2><p>${V.steps[ui.step][1]}</p></div></header>${issueList}${content}`,
     );
-    const device = stage.querySelector(".dossier-device");
+    const device = stage.querySelector(".crt-review");
     if (device) selectDossierView(device, ui.dossierView ?? 'profile');
     U.preserveFocus(live, V.live(d, c, errors));
     $('#character-mobile-summary').innerHTML =
@@ -130,14 +130,17 @@
     validation.hidden = true;
   }
   function selectDossierView(device, view) {
+    if (!device) return;
+    if (!["profile", "augmetics", "builds"].includes(view)) view = "profile";
     ui.dossierView = view;
-    device.dataset.deviceView = view;
-    for (const key of device.querySelectorAll('.device-keys [data-device-key]'))
-      key.setAttribute('aria-pressed', String(key.dataset.deviceKey === view));
+    for (const key of device.querySelectorAll('[data-crt-dossier-tab]'))
+      key.setAttribute('aria-pressed', String(key.dataset.crtDossierTab === view));
+    for (const panel of device.querySelectorAll('[data-crt-dossier-panel]'))
+      panel.hidden = panel.dataset.crtDossierPanel !== view;
   }
   stage.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-device-key]');
-    if (button) selectDossierView(button.closest('.dossier-device'), button.dataset.deviceKey);
+    const button = event.target.closest('[data-crt-dossier-tab]');
+    if (button) selectDossierView(button.closest('.crt-review'), button.dataset.crtDossierTab);
   });
   function leaveDossierLink() {
     if (root.location.hash === '#dossier')

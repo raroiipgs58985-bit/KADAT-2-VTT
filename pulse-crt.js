@@ -4,10 +4,8 @@
   if (!window.matchMedia || !window.HTMLDialogElement) return;
   // Only explicit console links opt into the scaled desktop view on touch screens.
   function consoleRoute() {
-    if (location.hash) return location.hash;
-    if (true) return "#console";
-    if (location.pathname.endsWith("/console-dossier.html")) return "#console-dossier";
-    return "";
+    const hash = location.hash;
+    return /^#editor-(character|regiment|xeno|power-armor|workshop|files)(?:-[0-4])?$/.test(hash) || hash === "#console-dossier" ? hash : "#console";
   }
   const { escape: esc, number, statNames, statScale, segments } = window.KadatUI;
   const character = window.KadatCharacterUI;
@@ -303,12 +301,6 @@
         <div class="health">Раны<b>${number(c.wounds)}</b></div>
         <div class="funds">Осталось ОО<strong>${number(c.availableXp)}</strong></div></div></div>`;
   }
-  const returnKey = document.createElement("button");
-  returnKey.type = "button";
-  returnKey.textContent = "К пульту";
-  returnKey.className = "secondary";
-  returnKey.addEventListener("click", () => { location.hash = "console"; });
-
   function keys(items) {
     return items.map(([id, label]) =>
       `<button data-command="${id}">${lit ? `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="${sigils[id]}"/></svg>` : icon(id)}<span>${label}</span></button>`
@@ -351,43 +343,7 @@
 <g transform="scale(1 1.4)"><text x="316" y="85">Альфа-скопление</text><text x="349" y="128">КАДАТ-ПРАЙМ</text><text x="411" y="205">КАДАТ-АСТРА</text><text x="531" y="244">Бедственная</text><text x="531" y="267">туманность</text></g></svg></div>
 <img class="caption-map" src="sector.webp" alt=""><canvas aria-hidden="true" width="640" height="720" class="light-cone"></canvas><img class="servo" src="servo.webp" alt=""></div>
         <section class="machine">
-          ${lit ? instrument(c, ready, status) : `
-          <header><strong>КАДАТ</strong><span>Личное дело</span><b>${esc(status)}</b></header>
-          <aside class="left wing">
-            <div class="screws"></div><div class="vents"></div>
-            <div class="tube identification">
-              <div class="mini">${icon("character")}<span>${esc(c.race.name)}</span></div>
-              <strong>${esc(c.specialty.name)}</strong>
-              <span>${esc(c.world.name)}</span>
-            </div>
-            <div class="plate"><span>Этапы</span><b>${ready} / 4</b>${segments(ready, 4, "Этапы")}</div>
-            <div class="red">
-              <div class="screws"></div>
-              <div class="tube counters">
-                <div>Навыки<b>${number(c.skills.size)}</b></div>
-                <div>Таланты<b>${number(c.talents.length)}</b></div>
-              </div><div class="vents"></div>
-            </div>
-          </aside>
-          <section class="chassis">
-            <div class="screws"></div>
-            <div class="recess">
-              <div class="crt">
-                <div class="signal"><span>Профиль</span><span>${esc(c.race.name)}</span></div>
-                <div class="target">${portrait}</div>
-                <div class="identity"><strong>${esc(c.name)}</strong><span>${esc(c.specialty.name)}</span></div>
-              </div>
-            </div>
-            <div class="trim"><i></i><div class="vents"></div><i></i></div>
-          </section>
-          <aside class="right wing">
-            <div class="screws"></div>
-            <div class="tube gauges"><h2>Параметры</h2>${readings(c,true)}</div>
-            <div class="plate wounds"><span>Раны</span><b>${number(c.wounds)}</b></div>
-            <div class="tube budget"><span>Осталось ОО</span><strong>${number(c.availableXp)}</strong></div>
-            <div class="vents"></div>
-          </aside>
-          `}
+          ${instrument(c, ready, status)}
           <nav class="keyboard" aria-label="Управление пультом">
             <div>${keys(modes)}</div>
             <div>${keys([["dossier","Досье"],["stats","Параметры"],["development","Развитие"],["files","Черновики"]])}</div>
@@ -497,9 +453,7 @@ document.querySelector("#main-content").addEventListener('click',e=>{
  })
 });
 
- const desktop = matchMedia("(min-width: 1100px) and (pointer: fine)");
-  // The explicit console pages keep the HUD even on a coarse pointer.
-  const useConsole = () => Boolean(editors) || desktop.matches;
+  const useConsole = () => true;
   const page = document.querySelector("#main-content");
   const feedback = document.querySelector("#system-feedback");
   const home = document.createComment("Generator home");
@@ -539,12 +493,11 @@ document.querySelector("#main-content").addEventListener('click',e=>{
   });
   const modeObserver = new MutationObserver(syncMode);
   const sizeEditor = new ResizeObserver(([entry]) => {
-    const width = entry.contentRect.width;
-    if (width) page.style.zoom = String(Math.min(1, width / 1130));
+    // The form is sized by the physical screen or mobile HUD, never by legacy page zoom.
+    page.style.removeProperty("zoom");
   });
   function mountEditor() {
     if (!frameStyle.isConnected) document.head.append(frameStyle);
-    returnKey.remove();
     const hud = screen.querySelector(".hud");
     hud.classList.add("editing");
     hud.querySelector(".workspace").innerHTML = '<div class="editor-scroll"><slot></slot></div>';
@@ -581,7 +534,6 @@ document.querySelector("#main-content").addEventListener('click',e=>{
     }
     if (!dialog.open) {
       document.body.append(dialog);
-      if (!useConsole()) document.querySelector(".header-vtt").before(returnKey);
       render();
       dialog.showModal();
       document.querySelector("#console-start")?.remove();
@@ -672,11 +624,6 @@ document.querySelector("#main-content").addEventListener('click',e=>{
       if (!files) document.querySelector(".backup-menu").open = false;
       window.KadatModes.open(mode);
       syncMode();
-    } else {
-      dialog.close();
-      const editorPath = location.pathname;
-      history.replaceState(history.state, "", editorPath + location.search);
-      window.KadatModes.open(mode);
     }
     if (files) {
       const menu = document.querySelector(".backup-menu");
@@ -722,7 +669,7 @@ document.querySelector("#main-content").addEventListener('click',e=>{
       return;
     }
     if (notice.isConnected || page.parentNode === host || consoleRoute() === "#console-dossier") location.hash = "console";
-    else if (!useConsole()) edit(window.KadatModes.current());
+
   });
   window.addEventListener("hashchange", route);
   route();
