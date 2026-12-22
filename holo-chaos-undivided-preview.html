@@ -1,4 +1,4 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>КАДАТ • Хаос Неделимый</title><link rel="preload" as="image" href="assets/holo-undivided-integrated.webp"><!-- Layout reference: IvanMercenario, https://www.deviantart.com/ivanmercenario/art/Chaos-gods-Symbols-602849599 ; original procedural constellation geometry, no painted source pixels used. Marks: original vector interpretations inspired by Warhammer 40,000; reference https://wh40k.lexicanum.com/wiki/File:Khorne_mark.png and https://wh40k.lexicanum.com/wiki/File:Mark_of_Slaanesh.jpeg --><style>
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>КАДАТ • Хаос Неделимый</title><link rel="preload" as="image" href="assets/holo-undivided-vivid.webp"><!-- Layout reference: IvanMercenario, https://www.deviantart.com/ivanmercenario/art/Chaos-gods-Symbols-602849599 ; original procedural constellation geometry, no painted source pixels used. Marks: original vector interpretations inspired by Warhammer 40,000; reference https://wh40k.lexicanum.com/wiki/File:Khorne_mark.png and https://wh40k.lexicanum.com/wiki/File:Mark_of_Slaanesh.jpeg --><style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;background:#000;color:#c6dfa2;font:14px system-ui,sans-serif}
 body{display:grid;grid-template-columns:minmax(0,1fr);place-items:center;overflow:hidden}.stage{position:relative;width:100%;min-height:45vh;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;overflow:hidden}
 .bridge{container-type:inline-size;position:relative;width:min(1800px,152vw);height:min(380px,40vw);transform:translateX(9%);flex:none}
@@ -36,13 +36,13 @@ body{display:grid;grid-template-columns:minmax(0,1fr);place-items:center;overflo
 <path id="khorne-mark" fill-rule="evenodd" d="M10 10H59L75 28L91 10H140V40H119L99 57H140V84H99L140 111V141H10V111L51 84H10V57H51L31 40H10Z M36 104L75 86L114 104H100L75 97L50 104Z M44 26L64 47L56 52L35 26Z M106 26L86 47L94 52L115 26Z"/>
 <path id="slaanesh-mark" fill-rule="evenodd" d="M54 10Q54 30 75 29Q96 30 96 10Q108 32 84 44V55Q110 61 119 95Q104 77 84 70V87Q117 93 117 120A42 42 0 1 1 33 120Q33 93 66 87V70Q46 77 31 95Q40 61 66 55V44Q42 32 54 10Z M75 99A21 21 0 1 0 75 141A21 21 0 1 0 75 99Z"/></defs><g id="green-map"><use id="stable" href="#field"/>
 <g id="slips" display="none"><g clip-path="url(#cut0)"><use href="#field"/><use href="#field" style="mix-blend-mode:screen"/><g><path fill="black" opacity=".8"/><path stroke="#baff71" stroke-width="2.5" opacity=".75"/></g></g><g clip-path="url(#cut1)"><use href="#field"/><use href="#field" style="mix-blend-mode:screen"/><g><path fill="black" opacity=".8"/><path stroke="#baff71" stroke-width="2.5" opacity=".75"/></g></g><g clip-path="url(#cut2)"><use href="#field"/><use href="#field" style="mix-blend-mode:screen"/><g><path fill="black" opacity=".8"/><path stroke="#baff71" stroke-width="2.5" opacity=".75"/></g></g></g>
-<g transform="scale(1 1.4)"><text x="316" y="85">Альфа-скопление</text><text x="349" y="128">КАДАТ-ПРАЙМ</text><text x="411" y="205">КАДАТ-АСТРА</text><text x="531" y="244">Бедственная</text><text x="531" y="267">туманность</text></g></g><g id="hostile" display="none" color="#ff4741"><g id="hostile-mark" transform="translate(16 18)"><image id="mark-light" href="assets/holo-undivided-integrated.webp" x="30" y="-4" width="700" height="520" preserveAspectRatio="xMidYMid meet"/></g>
+<g transform="scale(1 1.4)"><text x="316" y="85">Альфа-скопление</text><text x="349" y="128">КАДАТ-ПРАЙМ</text><text x="411" y="205">КАДАТ-АСТРА</text><text x="531" y="244">Бедственная</text><text x="531" y="267">туманность</text></g></g><g id="hostile" display="none" color="#ff4741"><g id="hostile-mark" transform="translate(16 18)"><image id="mark-light" href="assets/holo-undivided-vivid.webp" x="30" y="-4" width="700" height="520" preserveAspectRatio="xMidYMid meet"/></g>
 <g id="hostile-slip" clip-path="url(#faultslice)" opacity="0"><use href="#hostile-mark" transform="translate(31 -2)" style="mix-blend-mode:screen"/></g></g></svg></div>
 <img class="caption-map" src="sector.webp" alt=""><canvas aria-hidden="true" width="1040" height="720" class="light-cone"></canvas><img class="servo" src="servo.webp" alt=""></div></main></div><div class="control"><span>ТЕСТОВЫЙ РЕЖИМ / ХАОС НЕДЕЛИМЫЙ</span><button id="restart">Повторить аномалию</button><a href="./">К пульту</a></div><script>
 const screen=document;const machine=document.querySelector('.bridge');const dim=document.querySelector('#green-mask');
 let start=performance.now();
 let variant=0,delay=0;
-const frames=[[0,1,1],[3100,1,1],[3170,.07,.45],[3290,.07,.18],[3400,1,.97],[3530,1,.8],[3670,.08,.08],[3820,.08,.08],[3930,.82,.62],[4110,.82,.56],[4250,0,0],[6250,0,0],[6360,.52,.06],[6500,1,.72],[6640,.72,.44],[6770,1,1],[8350,1,1],[8500,.10,.08],[8650,.8,.55],[8820,0,0],[9120,0,0],[9300,.8,.7],[9450,1,1],[14000,1,1]];
+const frames=[[0,1,1],[3100,1,1],[3170,.07,.45],[3290,.07,.18],[3400,1,.97],[3530,1,.8],[3670,.08,.08],[3820,.08,.08],[3930,.82,.62],[4110,.82,.56],[4250,0,0],[6250,0,0],[6360,.52,.06],[6500,1,.72],[6640,.72,.44],[6770,1,1],[11770,1,1],[11920,.10,.08],[12070,.8,.55],[12240,0,0],[12540,0,0],[12720,.8,.7],[12870,1,1],[17420,1,1]];
 function signal(t){for(let i=1;i<frames.length;i++){if(t<=frames[i][0]){const a=frames[i-1],b=frames[i],u=(t-a[0])/(b[0]-a[0]);return [a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u]}}return [1,1]}
   let rig;
   function aim(machine, now) {
@@ -54,11 +54,11 @@ function signal(t){for(let i=1;i<frames.length;i++){if(t<=frames[i][0]){const a=
     const {board,head,beam,ctx:g}=rig;
     if(!g)return;
     let elapsed=now-start;
-    if(elapsed>14000+delay){variant=1-variant;delay=1500+Math.random()*4900;start=now;elapsed=0;}
+    if(elapsed>17420+delay){variant=1-variant;delay=1500+Math.random()*4900;start=now;elapsed=0;}
     const phase=now*Math.PI/5000,clock=Math.max(0,elapsed-delay);
     const [beamPower,mapPower]=signal(clock);
     board.style.filter='opacity('+mapPower+')';
-    const anomalous=clock>=6250&&clock<8820;
+    const anomalous=clock>=6250&&clock<12240;
     const ghost=screen.querySelector('#hostile');
     board.style.animation=anomalous?'none':'';
     board.style.transform=anomalous?'none':'';
@@ -71,14 +71,14 @@ function signal(t){for(let i=1;i<frames.length;i++){if(t<=frames[i][0]){const a=
       const purple=true;
       const tint=purple?'#bd68ff':'#ff4741'; ghost.setAttribute('color',tint); screen.querySelector('#hostile-grid').setAttribute('color',tint); screen.querySelector('#hostile-scan').setAttribute('color',tint);
       const image=screen.querySelector('#mark-light');
-      const asset='assets/holo-undivided-integrated.webp';
+      const asset='assets/holo-undivided-vivid.webp';
       if(image.getAttribute('href')!==asset)image.setAttribute('href',asset);
       image.style.opacity=(.91+.055*Math.sin(now*.009)+.035*Math.sin(now*.043)).toFixed(3);
       screen.querySelector('#lens-color').setAttribute('values',purple?'0 .78 0 0 0  0 .38 0 0 0  0 1 0 0 0  0 0 0 1 0':'0 1 0 0 0  0 .11 0 0 0  0 .06 0 0 0  0 0 0 1 0');
       screen.querySelector('#lens-power').setAttribute('slope',beamPower);
       head.style.filter='url(#hostile-lens)';
       beam.style.filter=purple?'hue-rotate(174deg) saturate(.72)':'hue-rotate(-100deg) saturate(1.55)';
-      const unstable=clock<6770||clock>8350;
+      const unstable=clock<6770||clock>11770;
       screen.querySelector('#hostile-slip').setAttribute('opacity',unstable?.38:.01);
     }else{
       beam.style.filter='none';
