@@ -1,0 +1,54 @@
+/* Only the live controls slotted into the desktop HUD use these overrides. */
+@media screen {
+  body.station-app [data-bridge-host] #main-content,
+  body.station-app [data-bridge-host] #main-content :is(.hardware-shell,.console-grid,.console-screen,.dossier-device,.device-bezel,.device-glass) {
+    display: block;
+    width: 100%;
+    max-width: none;
+    background: transparent;
+    margin: 0;
+    padding: 0;
+    border: none;
+    box-shadow: none;
+    color: #d4e7dc;
+    font: 16px/1.35 system-ui,sans-serif;
+  }
+  [data-bridge-host] #main-content :is(.hardware-unit,#registry-mode-switch,.brand,.header-vtt,.workspace-heading,.device-nameplate),
+  [data-bridge-host] #main-content > footer,
+  [data-bridge-host] .dossier-device::before,
+  [data-bridge-host] .dossier-device::after { display:none !important; }
+  [data-bridge-host] #main-content #console-masthead {
+    min-height: 0;
+    height: 0;
+    margin: 0;
+    padding: 0;
+    position: static;
+  }
+  [data-bridge-host] .backup-menu > summary { display:none !important; }
+  [data-bridge-host] #main-content .backup-menu[open] .file-actions {
+    position: fixed;
+    inset: auto 13vw 15vh auto;
+    z-index: 100;
+    max-height: 60vh;
+    overflow:auto;
+  }
+  [data-bridge-host] #main-content .station-grid { margin:0; }
+  [data-bridge-host] #main-content :is(.station-work,.station-list,.station-telemetry) {
+    background: #0c1919;
+    border-color: #518979;
+    box-shadow:none;
+    position:static;
+    max-height:none;
+  }
+  [data-bridge-host] #main-content .wizard-controls { position:static; }
+  [data-bridge-host] #main-content .wizard-step-button { color:#f4cf8b; }
+  [data-bridge-host] #main-content .wizard-step-button.is-active { color:#14211b; background:#ebc176; }
+  [data-bridge-host] #system-feedback { position:static; margin:0 auto; }
+}
+@media screen and (max-width: 780px) {
+  [data-bridge-host] #main-content .station-grid:not(.hidden):not(:has(> form.hidden)) { display:grid; }
+  [data-bridge-host] #main-content .station-switch { display:none; }
+  [data-bridge-host] #main-content [data-station-view] :is(.station-work,.station-telemetry,.station-list):not(.hidden) {
+    display:block !important;
+  }
+}
