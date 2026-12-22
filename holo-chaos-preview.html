@@ -36,9 +36,8 @@ body{display:grid;grid-template-columns:minmax(0,1fr);place-items:center;overflo
 <path id="khorne-mark" fill-rule="evenodd" d="M10 10H59L75 28L91 10H140V40H119L99 57H140V84H99L140 111V141H10V111L51 84H10V57H51L31 40H10Z M36 104L75 86L114 104H100L75 97L50 104Z M44 26L64 47L56 52L35 26Z M106 26L86 47L94 52L115 26Z"/>
 <path id="slaanesh-mark" fill-rule="evenodd" d="M54 10Q54 30 75 29Q96 30 96 10Q108 32 84 44V55Q110 61 119 95Q104 77 84 70V87Q117 93 117 120A42 42 0 1 1 33 120Q33 93 66 87V70Q46 77 31 95Q40 61 66 55V44Q42 32 54 10Z M75 99A21 21 0 1 0 75 141A21 21 0 1 0 75 99Z"/></defs><g id="green-map"><use id="stable" href="#field"/>
 <g id="slips" display="none"><g clip-path="url(#cut0)"><use href="#field"/><use href="#field" style="mix-blend-mode:screen"/><g><path fill="black" opacity=".8"/><path stroke="#baff71" stroke-width="2.5" opacity=".75"/></g></g><g clip-path="url(#cut1)"><use href="#field"/><use href="#field" style="mix-blend-mode:screen"/><g><path fill="black" opacity=".8"/><path stroke="#baff71" stroke-width="2.5" opacity=".75"/></g></g><g clip-path="url(#cut2)"><use href="#field"/><use href="#field" style="mix-blend-mode:screen"/><g><path fill="black" opacity=".8"/><path stroke="#baff71" stroke-width="2.5" opacity=".75"/></g></g></g>
-<g transform="scale(1 1.4)"><text x="316" y="85">Альфа-скопление</text><text x="349" y="128">КАДАТ-ПРАЙМ</text><text x="411" y="205">КАДАТ-АСТРА</text><text x="531" y="244">Бедственная</text><text x="531" y="267">туманность</text></g></g><g id="hostile" display="none" color="#ff4741"><rect x="82" y="60" width="630" height="400" fill="url(#hostile-grid)" opacity=".8"/><g fill="none" stroke="currentColor" opacity=".48" stroke-width="1.6"><path d="M118 160V102H197M595 102H674V160M118 360V418H197M595 418H674V360"/><path d="M396 83v22m-11-11h22M396 439v22m-11-11h22M95 260h22m-11-11v22M675 260h22m-11-11v22"/></g>
-<g id="hostile-mark" transform="translate(254 86) scale(1.83)" filter="url(#mark-glow)"><use id="mark-fill" href="#khorne-mark" fill="currentColor" fill-opacity=".26" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><use id="mark-edge" href="#khorne-mark" fill="none" stroke="#fff5ec" stroke-opacity=".46" stroke-width=".8"/></g>
-<g id="hostile-slip" clip-path="url(#faultslice)" opacity="0"><use href="#hostile-mark" transform="translate(31 -2)" style="mix-blend-mode:screen"/></g><rect x="84" y="60" width="630" height="400" fill="url(#hostile-scan)" opacity=".46"/></g></svg></div>
+<g transform="scale(1 1.4)"><text x="316" y="85">Альфа-скопление</text><text x="349" y="128">КАДАТ-ПРАЙМ</text><text x="411" y="205">КАДАТ-АСТРА</text><text x="531" y="244">Бедственная</text><text x="531" y="267">туманность</text></g></g><g id="hostile" display="none" color="#ff4741"><g id="hostile-mark" transform="translate(260 145) scale(1.8)" filter="url(#mark-glow)"><use id="mark-fill" href="#khorne-mark" fill="currentColor" fill-opacity=".26" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><use id="mark-edge" href="#khorne-mark" fill="none" stroke="#fff5ec" stroke-opacity=".46" stroke-width=".8"/></g>
+<g id="hostile-slip" clip-path="url(#faultslice)" opacity="0"><use href="#hostile-mark" transform="translate(31 -2)" style="mix-blend-mode:screen"/></g></g></svg></div>
 <img class="caption-map" src="sector.webp" alt=""><canvas aria-hidden="true" width="640" height="720" class="light-cone"></canvas><img class="servo" src="servo.webp" alt=""></div></main></div><div class="control"><span>ТЕСТОВЫЙ РЕЖИМ / НЕОПОЗНАННЫЙ СИГНАЛ</span><button id="restart">Следующая аномалия</button><a href="./">К пульту</a></div><script>
 const screen=document;const machine=document.querySelector('.bridge');const dim=document.querySelector('#green-mask');
 let start=performance.now();
@@ -61,6 +60,8 @@ function signal(t){for(let i=1;i<frames.length;i++){if(t<=frames[i][0]){const a=
     board.style.filter='opacity('+mapPower+')';
     const anomalous=clock>=6250&&clock<8820;
     const ghost=screen.querySelector('#hostile');
+    board.style.animation=anomalous?'none':'';
+    board.style.transform=anomalous?'none':'';
     screen.querySelector('#green-map').setAttribute('display',anomalous?'none':'inline');
     screen.querySelector('.caption-map').style.opacity=anomalous?0:mapPower;
     ghost.setAttribute('display',anomalous?'inline':'none');
@@ -86,7 +87,8 @@ function signal(t){for(let i=1;i<frames.length;i++){if(t<=frames[i][0]){const a=
     const s=18.2/330;
     head.style.transform='translate('+(x-189*s)+'cqw,'+(y-149*s)+'cqw) rotate('+(axis-0.433)+'rad)';
     const w=machine.getBoundingClientRect().width/100;
-    const mat=new DOMMatrixReadOnly(getComputedStyle(board).transform);
+    const matrix=getComputedStyle(board).transform;
+    const mat=matrix==='none'?new DOMMatrixReadOnly():new DOMMatrixReadOnly(matrix);
     function point(a,b){
       const p=mat.transformPoint({x:(a-.5)*33.4*w,y:(b-.5)*22.85*w});
       return [49.1+p.x/p.w/w,10.065+p.y/p.w/w];
