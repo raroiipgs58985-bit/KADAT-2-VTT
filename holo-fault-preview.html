@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>КАДАТ • Тест голопроекции</title><style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;background:#000;color:#c6dfa2;font:14px system-ui,sans-serif}
-body{display:grid;grid-template-columns:minmax(0,1fr);place-items:center;overflow:hidden}.stage{position:relative;width:100%;min-height:45vh;display:grid;place-items:center;overflow:hidden}
+body{display:grid;grid-template-columns:minmax(0,1fr);place-items:center;overflow:hidden}.stage{position:relative;width:100%;min-height:45vh;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;overflow:hidden}
 .bridge{container-type:inline-size;position:relative;width:min(1800px,152vw);height:min(380px,40vw);transform:translateX(9%);flex:none}
 .holo-sector{overflow:visible!important}
 .control{position:fixed;left:0;right:0;bottom:max(28px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:12px;color:#71936c;text-align:center;padding:0 12px}
@@ -51,7 +51,7 @@ function signal(t){for(let i=1;i<frames.length;i++){if(t<=frames[i][0]){const a=
     const [beamPower,mapPower]=signal(clock);
     board.style.filter='opacity('+mapPower+')';
     screen.querySelector('.caption-map').style.opacity=mapPower;
-    dim.setAttribute('values','0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  '+[-3*(1-beamPower),4*(1-beamPower),-0.8*(1-beamPower),0,-0.13].join(' '));
+    dim.setAttribute('values','0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  '+[-9*(1-beamPower),12*(1-beamPower),-2.4*(1-beamPower),0,-0.07].join(' '));
     head.style.filter='url(#dim-lens)';
     const u=(1-Math.cos(phase*2))*.5;
     const x=26.56+.14*u, y=8.82+.62*u;
