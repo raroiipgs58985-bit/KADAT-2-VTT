@@ -223,7 +223,7 @@ body:has(#console-start)>:not(#console-start,dialog) {visibility:hidden}
 <link rel="preload" as="script" href="src/domain/augmetics.js?v=2.1.0-20261218">
 <link rel="preload" as="script" href="src/ui/character-views.js?v=crt-clean-1">
 <link rel="preload" as="script" href="src/features/character.js?v=crt-clean-1">
-<link rel="preload" as="script" href="pulse-crt.js?v=holo-chaos-2"><style>@media(min-width:781px){
+<link rel="preload" as="script" href="pulse-crt.js?v=bio-approved-ad41a42"><style>@media(min-width:781px){
 body.station-app [data-bridge-host] #main-content#main-content#main-content {
  position:absolute!important;inset:0;pointer-events:none;zoom:1!important;--type:clamp(12px,.79cqw,18px);
  & :is(.station-switch,.mobile-record-strip){display:none!important}
@@ -940,6 +940,212 @@ h2 { margin: 0; font: inherit; }
 }}
 
 @media(min-width:781px){.bridge:has(.overlay:not([hidden])) .hud.editing .editor-scroll{position:relative;isolation:isolate;width:100%;height:100%;overflow:clip}.bridge:has(.overlay:not([hidden])) .hud.editing .workspace{position:absolute;inset:0}.bridge:has(.overlay:not([hidden])) .hud.editing{position:relative;overflow:clip}}
+/* Biometric portrait and world art for the physical screen and projected editor. */
+.bio-portrait{position:relative;pointer-events:none;isolation:isolate;color:#c7f5a1}
+.bio-image{position:relative;overflow:hidden;aspect-ratio:4/5;width:auto;height:100%;margin:auto}
+.bio-image img{display:block;width:100%;height:100%;object-fit:cover;object-position:var(--pos,50% 50%);transform:scale(var(--zoom,1));transform-origin:var(--pos,50% 50%);filter:grayscale(1) contrast(1.06) brightness(1.12) url(#bio-phosphor);mix-blend-mode:screen;opacity:.94}
+.bio-crop img{position:absolute;width:var(--iw);height:var(--ih);left:var(--ix);top:var(--iy);object-fit:fill;transform:none}
+.bio-raster{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,#02050250 0 1px,transparent 1px 3px),radial-gradient(ellipse at 50% 42%,transparent 34%,#06150856 75%,#020803d9 100%)}
+.bio-preview-caption{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:.22cqw;font:500 .9cqw/1.1 var(--mono);letter-spacing:.04em;text-shadow:0 0 .45cqw #9afd68;white-space:nowrap}
+.bio-preview-caption b{text-transform:uppercase;font-size:1.04cqw}
+.bio-preview-caption span{color:#b4d7a1}
+.main-glass .main-bio{position:absolute;inset:26.3% 7.8% 17.5% 7.8%;display:grid;place-items:center;overflow:hidden;isolation:isolate;background:repeating-linear-gradient(90deg,transparent 0 .8cqw,#78bb5320 .82cqw .87cqw),repeating-linear-gradient(0deg,transparent 0 .8cqw,#78bb531b .82cqw .87cqw),radial-gradient(ellipse at 50% 42%,#305b28,#183b1a 72%,#142f16 100%);mask-image:linear-gradient(to bottom,transparent,#000 5% 95%,transparent);box-shadow:inset 0 0 1cqw #081f0b}
+.main-bio .bio-image{height:100%;aspect-ratio:4/5;max-width:65%;mask-image:radial-gradient(ellipse 75% 74% at 50% 49%,#000 46%,#000d 62%,transparent 100%)}
+.main-bio .bio-preview-caption{display:none}
+.holo-sector .projected-bio{display:none;position:absolute;left:34%;top:.7cqw;width:30.2%;height:16cqw;animation:bio-hover 8s ease-in-out infinite;mix-blend-mode:screen;transform-origin:50% 50%;filter:drop-shadow(0 0 .35cqw #6abb4270)}
+.bridge[data-projection=character] .holo-sector .projected-bio{display:flex;flex-direction:column;align-items:center}
+.bridge[data-projection=character] .holo-sector :is(.sector-board,.caption-map){visibility:hidden}
+.projected-bio .bio-image{height:13.6cqw;width:11.2cqw;aspect-ratio:4/5;mask-image:radial-gradient(ellipse 77% 73% at 50% 48%,#000 47%,#000d 59%,transparent 98%)}
+.holo-sector .projected-bio img{position:static;display:block}
+.holo-sector .projected-bio .bio-crop img{position:absolute}
+.projected-bio .bio-raster{background:repeating-linear-gradient(0deg,#03110450 0 1px,transparent 1px 3px),radial-gradient(ellipse at 50% 40%,transparent 30%,#06150838 72%,#020803d9 100%);mix-blend-mode:multiply}
+.projected-bio .bio-preview-caption{height:2.6cqw}
+@keyframes bio-hover{0%,100%{transform:translateY(-.1cqw) perspective(70cqw) rotateY(-7deg);opacity:.89}50%{transform:translateY(.16cqw) perspective(70cqw) rotateY(3deg);opacity:1}}
+.mobile-bio{display:none}
+@media(min-width:781px){.bridge[data-projection=character] .hud.editing .mobile-bio{display:none}}
+@media(max-width:780px){
+ .bridge[data-projection=character] .hud.editing .workspace{display:grid;grid-template-rows:auto minmax(0,1fr);height:100%;min-height:0}
+ .bridge[data-projection=character] .hud.editing .mobile-bio{display:flex;align-items:center;justify-content:center;gap:14px;height:clamp(92px,17dvh,140px);padding:4px 12px;border-bottom:1px solid #60b66545;background:radial-gradient(ellipse at 45% 45%,#25502b52,transparent 74%)}
+ .mobile-bio .bio-image{height:100%;flex:none;margin:0;mask-image:radial-gradient(ellipse 80% 75%,#000 55%,transparent 100%)}
+ .mobile-bio .bio-preview-caption{gap:4px;align-items:flex-start;font-size:12px;white-space:normal;}
+ .mobile-bio .bio-preview-caption b{font-size:14px}
+ .bridge[data-projection=character] .editor-scroll{min-height:0;height:100%}
+}
+@media(prefers-reduced-motion:reduce){.projected-bio{animation:none!important}}
+
+/* Sample world layer on the profile screen and second floating projection. */
+.bio-person{display:flex;position:relative;min-width:0;min-height:0;flex-direction:column;align-items:center;height:100%;isolation:isolate}
+.main-bio .bio-person{position:relative;z-index:2;width:100%;height:100%;display:grid;place-items:center}
+.main-bio .bio-image{height:100%;width:auto;max-width:65%;mask-image:linear-gradient(90deg,transparent 0,#000 20%,#000 80%,transparent),linear-gradient(180deg,transparent 0,#000 9% 85%,transparent);mask-composite:intersect}
+.main-bio[data-bio-world=agri-world]{background:#102e18}
+.bio-landscape{position:absolute;inset:0;overflow:hidden;isolation:isolate;z-index:0}
+.bio-land-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;filter:grayscale(1) contrast(.95) brightness(.76) url(#bio-phosphor);opacity:.80}
+.bio-landscape::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,#081c0a55 40% 60%,transparent),radial-gradient(ellipse at 50% 50%,transparent 38%,#0b240c65 92%);pointer-events:none}
+.main-bio[data-bio-world=agri-world] .bio-person{mix-blend-mode:screen}
+.main-bio[data-bio-world=agri-world] .bio-image{max-width:72%;mask-image:linear-gradient(90deg,transparent 0,#000 22% 78%,transparent),linear-gradient(180deg,transparent 0,#000 9% 83%,transparent);mask-composite:intersect}
+.main-bio[data-bio-world=agri-world] .bio-person::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 32% 80%,#091e0c65,transparent 100%);z-index:-1}
+.projected-bio .bio-person{height:100%;width:100%}
+.projected-bio .bio-image{mask-image:linear-gradient(90deg,transparent 0,#000 17% 83%,transparent),linear-gradient(180deg,transparent 0,#000 12% 86%,transparent);mask-composite:intersect}
+.bridge[data-projection=character] .projected-bio[data-bio-world=agri-world]{width:40%;left:29%;flex-direction:row;align-items:center;gap:1.75cqw;justify-content:center;transform-origin:50% 50%}
+.projected-bio[data-bio-world=agri-world] .bio-person{width:13cqw;flex:0 0 13cqw}
+.bio-world-projection{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:.24cqw;position:relative;flex:none;color:#b8e4a4;text-shadow:0 0 .45cqw #9afd68;font:500 .78cqw/1.1 var(--mono);letter-spacing:.06em}
+.bio-world-projection>b{font-size:.98cqw;text-transform:uppercase}
+.bio-world-projection>span{font-size:.62cqw;opacity:.65}
+.bio-world-image{width:16cqw;height:9.1cqw;position:relative;isolation:isolate;overflow:hidden;mask-image:radial-gradient(ellipse 60% 65%,#000 38%,#000c 65%,transparent 100%)}
+.holo-sector .bio-world-photo,.bio-world-photo{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:grayscale(1) brightness(.86) contrast(1.05) url(#bio-phosphor);opacity:.92}
+.bio-world-scan{position:absolute;inset:0;background:repeating-linear-gradient(0deg,#02050252 0 1px,transparent 1px 3px);pointer-events:none}
+@media(max-width:780px){
+ .mobile-bio[data-bio-world=agri-world]{gap:10px!important}
+ .mobile-bio .bio-person{flex-direction:row;gap:6px;max-width:52%;height:100%}
+ .mobile-bio .bio-image{width:auto;height:100%}
+ .mobile-bio .bio-world-projection{flex:1;min-width:0;gap:3px}
+ .mobile-bio .bio-world-image{width:100%;height:clamp(54px,10dvh,85px)}
+ .mobile-bio .bio-world-projection>b{font-size:11px}
+ .mobile-bio .bio-world-projection>span{font-size:9px}
+}
+
+/* Composition study: normal alpha over scenery. The scene, not the person, receives projection masking. */
+.bio-portrait[data-composite="true"]{--cutout:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22400%22%20height%3D%22500%22%20viewBox%3D%220%200%20400%20500%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3Cfilter%20id%3D%22f%22%20x%3D%22-5%25%22%20y%3D%22-5%25%22%20width%3D%22110%25%22%20height%3D%22110%25%22%3E%3CfeGaussianBlur%20stdDeviation%3D%220.85%22%2F%3E%3C%2Ffilter%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M%20106%2C-3%20C%20114%2C11%20114%2C17%2096%2C30%20C%2078%2C43%2063%2C62%2059%2C88%20C%2055%2C100%2061%2C111%2060%2C120%20C%2053%2C147%2050%2C170%2048%2C192%20C%2043%2C208%2047%2C232%2048%2C242%20C%2040%2C251%2048%2C270%2055%2C289%20C%2061%2C308%2067%2C327%2071%2C339%20C%2074%2C354%2078%2C369%2078%2C385%20C%2079%2C404%2080%2C423%2087%2C439%20C%2062%2C454%2040%2C464%2018%2C478%20L%20-2%2C495%20L%20-2%2C505%20L%20402%2C505%20L%20402%2C446%20C%20376%2C432%20353%2C419%20337%2C402%20C%20322%2C387%20316%2C368%20313%2C347%20L%20307%2C313%20C%20317%2C307%20323%2C296%20324%2C283%20C%20339%2C279%20345%2C266%20344%2C250%20C%20345%2C231%20350%2C217%20339%2C197%20C%20336%2C190%20332%2C187%20325%2C186%20C%20327%2C166%20323%2C143%20318%2C120%20C%20314%2C98%20300%2C82%20285%2C66%20C%20286%2C52%20276%2C43%20265%2C35%20C%20255%2C23%20246%2C15%20235%2C7%20L%20235%2C-3%20Z%22%20fill%3D%22white%22%20filter%3D%22url%28%23f%29%22%2F%3E%3C%2Fsvg%3E");--profile-x:62%;--land-pos:50% 50%}
+.bio-portrait[data-composite="true"] .bio-composite{position:absolute;inset:0;overflow:hidden;isolation:isolate;background:#06140b;}
+.bio-portrait[data-composite="true"] .bio-landscape{position:absolute;inset:0;z-index:0;overflow:hidden;isolation:isolate}
+.bio-portrait[data-composite="true"] .bio-land-image{position:absolute;inset:0;object-fit:cover;object-position:var(--land-pos);height:100%;width:100%;opacity:1;filter:grayscale(1) contrast(.92) brightness(.66) url(#bio-phosphor);mix-blend-mode:normal;}
+.bio-portrait[data-composite="true"] .bio-landscape::after{background:radial-gradient(ellipse at 60% 48%,#03190b55 12%,transparent 65%),linear-gradient(0deg,#020c06a0,transparent 35%);position:absolute;inset:0;content:""}
+.bio-portrait[data-composite="true"] .bio-person{position:absolute;inset:0;left:var(--profile-x);right:auto;width:auto;height:100%;aspect-ratio:4/5;transform:translateX(-50%);z-index:2;display:block;isolation:isolate;mix-blend-mode:normal!important;margin:0;max-width:none;}
+.bio-portrait[data-composite="true"] .bio-person::before{display:none!important}
+.bio-portrait[data-composite="true"] .bio-image{width:100%;height:100%;aspect-ratio:4/5;max-width:none;margin:0;mask-image:var(--cutout)!important;mask-mode:alpha;mask-size:100% 100%;mask-repeat:no-repeat;mask-composite:add;mix-blend-mode:normal!important;opacity:1;}
+.bio-portrait[data-composite="true"] .bio-image img{opacity:1;mix-blend-mode:normal!important;filter:grayscale(1) contrast(1.05) brightness(1.18) url(#bio-phosphor);}
+.bio-portrait[data-composite="true"] .bio-raster{display:none}
+.bio-composite-scan{position:absolute;inset:0;z-index:3;pointer-events:none;background:repeating-linear-gradient(0deg,#00100026 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 52%,#03100791 100%);}
+.main-glass .main-bio[data-composite="true"]{background:#07180c;mask-image:linear-gradient(to bottom,transparent,#000 3% 96%,transparent);display:block;}
+.main-bio[data-composite="true"] .bio-composite{inset:0;--profile-x:58%;}
+.main-bio[data-composite="true"] .bio-preview-caption{display:none}
+.bridge[data-projection=character] .holo-sector .projected-bio[data-composite="true"]{display:block;left:33%;top:0;width:34%;height:17cqw;transform:none;animation:none;mix-blend-mode:normal;filter:drop-shadow(0 0 .45cqw #4e985859)}
+.projected-bio[data-composite="true"] .bio-composite{inset:0 0 3cqw;--profile-x:60%;mask-image:radial-gradient(ellipse 66% 82% at 50% 50%,#000 55%,#000d 70%,transparent 100%);}
+.projected-bio[data-composite="true"] .bio-preview-caption{position:absolute;bottom:.22cqw;left:0;right:0;height:2.75cqw;text-align:center;gap:.12cqw;}
+.bio-preview-caption small{font-size:.82em;opacity:.76;text-transform:uppercase;}
+.projected-bio[data-composite="true"] .bio-composite-scan{background:repeating-linear-gradient(0deg,#00100035 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 45%,#031007b0 100%);}
+@media(max-width:780px){
+ .bridge[data-projection=character] .hud.editing .mobile-bio[data-composite="true"]{display:block;padding:0;position:relative;}
+ .mobile-bio[data-composite="true"] .bio-composite{inset:0 0 25px;--profile-x:60%;}
+ .mobile-bio[data-composite="true"] .bio-preview-caption{position:absolute;bottom:2px;left:0;right:0;flex-direction:row;justify-content:center;align-items:center;gap:6px;}
+ .mobile-bio[data-composite="true"] .bio-preview-caption b{font-size:11px}
+ .mobile-bio[data-composite="true"] .bio-preview-caption span,.mobile-bio[data-composite="true"] .bio-preview-caption small{font-size:9px}
+}
+
+/* Race-specific portrait cutouts. */
+.bio-portrait[data-composite="true"][data-bio-race="astartes"]{--cutout:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22200%22%20height%3D%22250%22%20viewBox%3D%220%200%20200%20250%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3Cfilter%20id%3D%22f%22%20x%3D%22-10%25%22%20y%3D%22-10%25%22%20width%3D%22120%25%22%20height%3D%22120%25%22%3E%3CfeGaussianBlur%20stdDeviation%3D%221.1%22%2F%3E%3C%2Ffilter%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M0%20250%20L0%20117%20Q18%2081%2036%2070%20L42%2045%20Q56%2024%2095%2019%20Q143%2014%20156%2049%20L175%2075%20L171%20125%20Q164%20151%20152%20160%20L178%20176%20L200%20189%20L200%20250%20Z%22%20fill%3D%22white%22%20filter%3D%22url%28%23f%29%22%2F%3E%3C%2Fsvg%3E");}
+.bio-portrait[data-composite="true"][data-bio-race="eldar"]{--cutout:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22200%22%20height%3D%22250%22%20viewBox%3D%220%200%20200%20250%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3Cfilter%20id%3D%22f%22%20x%3D%22-10%25%22%20y%3D%22-10%25%22%20width%3D%22120%25%22%20height%3D%22120%25%22%3E%3CfeGaussianBlur%20stdDeviation%3D%221.1%22%2F%3E%3C%2Ffilter%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M0%20250%20L0%20179%20L14%20140%20L23%2069%20Q19%2021%2029%204%20L62%200%20L94%2013%20Q142%201%20159%2032%20L168%2060%20L160%2085%20L168%20105%20L155%20117%20L161%20138%20L184%20157%20L200%20171%20L200%20250%20Z%22%20fill%3D%22white%22%20filter%3D%22url%28%23f%29%22%2F%3E%3C%2Fsvg%3E");}
+.bio-portrait[data-composite="true"][data-bio-race="drukhari"]{--cutout:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22200%22%20height%3D%22250%22%20viewBox%3D%220%200%20200%20250%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3Cfilter%20id%3D%22f%22%20x%3D%22-10%25%22%20y%3D%22-10%25%22%20width%3D%22120%25%22%20height%3D%22120%25%22%3E%3CfeGaussianBlur%20stdDeviation%3D%221.1%22%2F%3E%3C%2Ffilter%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M0%20250%20L0%20130%20L12%20112%20L25%2077%20Q33%2036%2056%2018%20L67%200%20L95%202%20L109%2026%20L134%206%20L141%2032%20L122%2053%20L142%2077%20L135%20107%20L161%2091%20L200%2087%20L200%20250%20Z%22%20fill%3D%22white%22%20filter%3D%22url%28%23f%29%22%2F%3E%3C%2Fsvg%3E");}
+.bio-portrait[data-composite="true"][data-bio-race="ogryn"]{--cutout:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22200%22%20height%3D%22250%22%20viewBox%3D%220%200%20200%20250%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3Cfilter%20id%3D%22f%22%20x%3D%22-10%25%22%20y%3D%22-10%25%22%20width%3D%22120%25%22%20height%3D%22120%25%22%3E%3CfeGaussianBlur%20stdDeviation%3D%221.1%22%2F%3E%3C%2Ffilter%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M0%20250%20L0%20140%20L5%2087%20L17%2053%20Q29%2018%2058%205%20L95%200%20L162%200%20Q193%2020%20200%2065%20L200%20250%20Z%22%20fill%3D%22white%22%20filter%3D%22url%28%23f%29%22%2F%3E%3C%2Fsvg%3E");}
+.bio-portrait[data-composite="true"][data-bio-race="ratling"]{--cutout:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22200%22%20height%3D%22250%22%20viewBox%3D%220%200%20200%20250%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3Cfilter%20id%3D%22f%22%20x%3D%22-10%25%22%20y%3D%22-10%25%22%20width%3D%22120%25%22%20height%3D%22120%25%22%3E%3CfeGaussianBlur%20stdDeviation%3D%221.1%22%2F%3E%3C%2Ffilter%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M0%20250%20L0%2052%20L17%2044%20L30%2037%20Q26%2020%2043%2015%20Q65%207%2076%2029%20L83%2053%20L96%2070%20L124%2084%20L167%2080%20L177%2091%20L200%20111%20L200%20250%20Z%22%20fill%3D%22white%22%20filter%3D%22url%28%23f%29%22%2F%3E%3C%2Fsvg%3E");}
+.bio-portrait[data-composite="true"][data-bio-race="squat"]{--cutout:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22200%22%20height%3D%22250%22%20viewBox%3D%220%200%20200%20250%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3Cfilter%20id%3D%22f%22%20x%3D%22-10%25%22%20y%3D%22-10%25%22%20width%3D%22120%25%22%20height%3D%22120%25%22%3E%3CfeGaussianBlur%20stdDeviation%3D%221.1%22%2F%3E%3C%2Ffilter%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M0%20250%20L0%2083%20L21%2054%20L24%200%20L42%200%20L43%2042%20L104%2038%20L105%200%20L130%200%20L130%2042%20Q156%2055%20178%2082%20L179%20117%20L181%20146%20Q171%20180%20164%20180%20L200%20200%20L200%20250%20Z%22%20fill%3D%22white%22%20filter%3D%22url%28%23f%29%22%2F%3E%3C%2Fsvg%3E");}
+.bio-portrait[data-composite="true"][data-bio-race="beastman"]{--cutout:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22200%22%20height%3D%22250%22%20viewBox%3D%220%200%20200%20250%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3Cfilter%20id%3D%22f%22%20x%3D%22-10%25%22%20y%3D%22-10%25%22%20width%3D%22120%25%22%20height%3D%22120%25%22%3E%3CfeGaussianBlur%20stdDeviation%3D%221.1%22%2F%3E%3C%2Ffilter%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M0%20250%20L0%20153%20L21%20132%20L39%20127%20L42%2088%20Q10%2083%203%2058%20Q0%2025%2025%2023%20Q54%2019%2070%2056%20L80%2053%20L91%2030%20Q110%2014%20123%2022%20Q144%2032%20139%2054%20Q131%2074%20105%2074%20L110%2084%20L103%20100%20L117%20117%20L151%20121%20L179%20138%20L179%20177%20L200%20180%20L200%20250%20Z%22%20fill%3D%22white%22%20filter%3D%22url%28%23f%29%22%2F%3E%3C%2Fsvg%3E");}
+.bio-portrait[data-composite="true"][data-bio-race="mutant"]{--cutout:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22200%22%20height%3D%22250%22%20viewBox%3D%220%200%20200%20250%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3Cfilter%20id%3D%22f%22%20x%3D%22-10%25%22%20y%3D%22-10%25%22%20width%3D%22120%25%22%20height%3D%22120%25%22%3E%3CfeGaussianBlur%20stdDeviation%3D%221.1%22%2F%3E%3C%2Ffilter%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M0%20250%20L0%2098%20L24%2088%20L34%2072%20L53%2075%20L58%2094%20Q63%2066%2084%2072%20Q104%2066%20113%2086%20L116%20108%20L142%20125%20L169%20144%20L192%20194%20L200%20250%20Z%22%20fill%3D%22white%22%20filter%3D%22url%28%23f%29%22%2F%3E%3C%2Fsvg%3E");}
+.bio-portrait[data-composite="true"][data-bio-race="tau"]{--cutout:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22200%22%20height%3D%22250%22%20viewBox%3D%220%200%20200%20250%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3Cfilter%20id%3D%22f%22%20x%3D%22-10%25%22%20y%3D%22-10%25%22%20width%3D%22120%25%22%20height%3D%22120%25%22%3E%3CfeGaussianBlur%20stdDeviation%3D%221.1%22%2F%3E%3C%2Ffilter%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M0%20250%20L0%20221%20L33%20196%20L52%20181%20L51%20153%20L38%20140%20L25%20105%20L26%2084%20Q31%2034%2071%2027%20L68%200%20L87%200%20L91%2024%20Q131%2019%20144%2051%20L147%2093%20L149%20130%20L133%20153%20L120%20172%20L154%20143%20L200%20140%20L200%20250%20Z%22%20fill%3D%22white%22%20filter%3D%22url%28%23f%29%22%2F%3E%3C%2Fsvg%3E");}
+.bio-land-image[hidden]{display:none!important}.bio-portrait[data-composite="true"] .bio-landscape{background:radial-gradient(ellipse at 50% 50%,#14361d,#06140b 65%);}
+
+/* Approved composition #3 from the comparison gallery. No new animation. */
+.bio-portrait[data-composite="true"] .bio-composite{--profile-x:57%;}
+.bio-portrait[data-composite="true"] .bio-land-image{filter:grayscale(1) contrast(.78) brightness(.45) url(#bio-phosphor);opacity:.88}
+.bio-portrait[data-composite="true"] .bio-landscape::after{background:radial-gradient(ellipse 25% 80% at 57% 50%,#07190cdd 40%,transparent 100%);}
+.bio-portrait[data-composite="true"] .bio-person{left:57%;height:105%;top:0;bottom:auto;}
+.bio-portrait[data-composite="true"] .bio-image{mask-image:radial-gradient(ellipse 65% 69% at 50% 43%,#000 43%,#000e 60%,#0005 84%,transparent 100%),linear-gradient(to bottom,transparent 0,#000 6% 72%,transparent),linear-gradient(90deg,transparent 0,#0005 12%,#000 26% 74%,#0005 88%,transparent 100%)!important;mask-mode:alpha;mask-size:100% 100%;mask-repeat:no-repeat;mask-composite:intersect;}
+.bio-portrait[data-composite="true"] .bio-image img{filter:grayscale(1) contrast(1.26) brightness(.90) url(#bio-phosphor);}
+/* Keep CRT raster at the screen level; never paint a second set of bars onto an avatar. */
+.bio-portrait[data-composite="true"] .bio-image::after{content:none;display:none;}
+.bio-portrait[data-composite="true"] .bio-composite-scan{background:repeating-linear-gradient(0deg,#06190625 0 1px,transparent 1px 4px),radial-gradient(ellipse at center,transparent 55%,#03100760 100%);}
+.bio-portrait[data-composite="true"][data-bio-race="ratling"] .bio-person{height:128%;top:-1%;left:58%;}
+.bio-portrait[data-composite="true"][data-bio-race="mutant"] .bio-person{height:120%;top:-8%;left:58%;}
+
+/* Only character projection uses a wider lens canvas. */
+.bridge[data-projection="character"] .holo-sector .light-cone{width:34%;}
+
+/* Dynamic signal: phosphor grain, moving raster and map-like local transmission faults. */
+.bio-portrait .bio-signal-raster{position:absolute;inset:0;width:100%;height:100%;z-index:9;pointer-events:none;image-rendering:pixelated;opacity:.94;mix-blend-mode:normal;}
+.projected-bio .bio-signal-raster{opacity:1;mask-image:radial-gradient(ellipse 75% 85%,#000 55%,#000b 82%,transparent);}
+.bio-portrait .bio-glitch-overlay{position:absolute;inset:0;z-index:6;pointer-events:none;overflow:hidden;isolation:isolate;}
+.bio-portrait .bio-glitch-band{position:absolute;inset:0;overflow:hidden;clip-path:inset(var(--top) 0 calc(100% - var(--bottom)) 0);background:#031008;opacity:0;animation:bioGlitchEnvelope 950ms steps(1,end) var(--band-delay) both;}
+.bio-portrait .bio-glitch-inner,.bio-portrait .bio-glitch-echo{position:absolute;inset:0;overflow:hidden;animation:bioGlitchShift 950ms steps(1,end) var(--band-delay) both;}
+.bio-portrait .bio-glitch-echo{opacity:.36;mix-blend-mode:screen;filter:brightness(.85);animation:bioGlitchEcho 950ms steps(1,end) var(--band-delay) both;}
+@keyframes bioGlitchEnvelope{0%,100%{opacity:0}9%{opacity:.88}23%{opacity:.65}36%{opacity:.96}51%{opacity:.8}67%{opacity:.97}80%{opacity:.57}92%{opacity:0}}
+@keyframes bioGlitchShift{0%,100%{transform:translateX(0)}9%{transform:translateX(var(--shift))}23%{transform:translateX(calc(var(--shift)*-.7))}36%{transform:translateX(calc(var(--shift)*1.3))}51%{transform:translateX(calc(var(--shift)*-.5))}67%{transform:translateX(calc(var(--shift)*.9))}80%{transform:translateX(calc(var(--shift)*.25))}}
+@keyframes bioGlitchEcho{0%,100%{transform:translate(0)}9%,36%,67%{transform:translate(calc(var(--shift)*-.48),1.5%)}23%,51%,80%{transform:translate(calc(var(--shift)*.28),-1%)}}
+/* The glow is on the floating image only; the physical CRT stays in its own frame. */
+.bridge[data-projection="character"] .holo-sector .projected-bio[data-composite="true"]{filter:drop-shadow(0 0 .30cqw #6abb4270) drop-shadow(0 0 .8cqw #4cad3029);}
+.projected-bio[data-composite="true"] .bio-composite{background:linear-gradient(90deg,#021006,#06140b 45% 80%,#021006);}
+@media(prefers-reduced-motion:reduce){.bio-glitch-overlay{display:none!important}}
+
+/* The stable scene is physically cut out beneath the displaced strips.
+   The shifted fragments do not cover the full gaps, so lost data stays dark. */
+.bio-signal-scene{position:absolute;inset:0;overflow:hidden;}
+.bio-portrait [data-bio-glitch="true"]>.bio-signal-scene{
+  mask-image:linear-gradient(to bottom,#000 0 16%,transparent 16% 31%,#000 31% 40%,transparent 40% 58%,#000 58% 69%,transparent 69% 82%,#000 82% 100%);
+  mask-size:100% 100%;mask-repeat:no-repeat;
+}
+.bio-portrait .bio-glitch-band{clip-path:inset(var(--top) var(--cut-right) calc(100% - var(--bottom)) var(--cut-left));background:transparent;opacity:1;animation:none;}
+.bio-portrait .bio-glitch-inner{filter:brightness(.93);animation:bioRealTear 1000ms steps(1,end) both;}
+.bio-portrait .bio-glitch-echo{opacity:.27;animation:bioRealEcho 1000ms steps(1,end) both;}
+@keyframes bioRealTear{0%{transform:translateX(var(--shift))}19%{transform:translateX(calc(var(--shift)*.66))}34%{transform:translateX(calc(var(--shift)*1.22))}52%{transform:translateX(calc(var(--shift)*-.7))}69%{transform:translateX(calc(var(--shift)*.9))}86%{transform:translateX(calc(var(--shift)*.4))}}
+@keyframes bioRealEcho{0%,34%,69%{transform:translate(calc(var(--shift)*-.32),1%)}19%,52%,86%{transform:translate(calc(var(--shift)*.2),-1%)}}
+
+/* Projected light has no solid panel. Only luminous density and thin contours remain.
+   The familiar physical main CRT is deliberately untouched. */
+.bridge[data-projection="character"] .holo-sector .projected-bio[data-composite="true"]{
+  filter:drop-shadow(0 0 .20cqw #4bb72865);
+  mix-blend-mode:screen;animation:bioLightDrift 9s ease-in-out infinite;
+}
+:is(.projected-bio,.mobile-bio)[data-composite="true"] .bio-composite{
+  background:transparent!important;
+  mask-image:radial-gradient(ellipse 68% 83% at 50% 49%,#000 38%,#000d 57%,#0004 80%,transparent 100%),linear-gradient(90deg,transparent 0,#000 12% 88%,transparent 100%),linear-gradient(0deg,transparent 0,#000 12% 91%,transparent 100%);mask-composite:intersect;
+}
+:is(.projected-bio,.mobile-bio)[data-composite="true"] .bio-landscape{
+  background:transparent!important;opacity:.72;
+  mask-image:radial-gradient(ellipse 58% 64% at 46% 54%,#000 34%,#000d 58%,#0007 80%,transparent 100%);
+}
+:is(.projected-bio,.mobile-bio)[data-composite="true"] .bio-landscape::after{display:none!important}
+:is(.projected-bio,.mobile-bio)[data-composite="true"] .bio-land-image{
+  filter:grayscale(1) contrast(1.05) brightness(1.14) url(#bio-world-light)!important;
+  opacity:1;mix-blend-mode:screen!important;
+}
+:is(.projected-bio,.mobile-bio)[data-composite="true"] .bio-person{
+  z-index:2;mix-blend-mode:screen!important;left:57%;height:108%;top:-1%;
+}
+:is(.projected-bio,.mobile-bio) .bio-image img{
+  filter:grayscale(1) contrast(1.08) url(#bio-project-light)!important;
+  mix-blend-mode:screen!important;opacity:1!important;
+}
+:is(.projected-bio,.mobile-bio)[data-composite="true"] .bio-image{
+  mask-image:radial-gradient(ellipse 67% 71% at 50% 42%,#000 44%,#000c 64%,#0004 86%,transparent 100%),linear-gradient(to bottom,transparent 0,#000 6% 74%,transparent 100%),linear-gradient(90deg,transparent 0,#000a 12%,#000 25% 75%,#000a 88%,transparent 100%)!important;
+  mask-composite:intersect;
+}
+/* Airborne projections are smooth between short signal faults. */
+:is(.projected-bio,.mobile-bio) .bio-image::after{content:none!important;display:none!important;background:none!important;}
+:is(.projected-bio,.mobile-bio) .bio-composite-scan{background:none!important;}
+:is(.projected-bio,.mobile-bio) .bio-raster{background:none!important;}
+:is(.projected-bio,.mobile-bio) .bio-signal-raster{opacity:.68;mask-image:radial-gradient(ellipse 67% 79% at 54% 46%,#000 30%,#0005 60%,transparent 100%);}
+:is(.projected-bio,.mobile-bio) .bio-glitch-band{background:transparent!important}
+.projected-bio[data-composite="true"] .bio-landscape{transform:perspective(65cqw) rotateY(-9deg) translateX(-3%);transform-origin:50% 50%;}
+.projected-bio[data-composite="true"] .bio-person{animation:holoProfileDepth 9s ease-in-out infinite;}
+@keyframes holoProfileDepth{0%,100%{transform:translateX(-50%) perspective(55cqw) rotateY(3deg)}50%{transform:translateX(-49%) perspective(55cqw) rotateY(-3deg)}}
+.projected-bio .bio-preview-caption{text-shadow:0 0 .35cqw #8be746,0 0 .7cqw #479b30}
+@keyframes bioLightDrift{0%,100%{transform:translateY(-.05cqw) skewY(-.38deg)}50%{transform:translateY(.12cqw) skewY(.38deg)}}
+@media(prefers-reduced-motion:reduce){.projected-bio,.projected-bio .bio-person{animation:none!important}}
+
+/* Fill the physical CRT glass with the profile scene, never with a stretched image. */
+.main-glass .main-bio,.main-glass .main-bio[data-composite="true"]{
+  inset:18.8% 6.8% 8.8%;border-radius:1.04cqw;mask-image:none;
+  box-shadow:inset 0 0 .85cqw #07180c;
+}
+.main-bio[data-composite="true"] .bio-land-image{object-fit:cover;}
+.main-bio[data-composite="true"] .bio-person{left:57%;height:107%;top:-1%;}
+.main-bio[data-composite="true"] .bio-composite-scan{
+ background:repeating-linear-gradient(0deg,#06190625 0 1px,transparent 1px 4px),radial-gradient(ellipse at center,transparent 52%,#03100795 100%);
+}
+/* The projected world remains luminous at the sides, but fades only behind the avatar. */
+:is(.projected-bio,.mobile-bio)[data-composite="true"] .bio-landscape{
+ mask-image:radial-gradient(ellipse 58% 64% at 46% 54%,#000 34%,#000d 58%,#0007 80%,transparent 100%),radial-gradient(ellipse 22% 64% at 58% 41%,#0000 0%,#0001 41%,#0005 62%,#000b 82%,#000 100%);
+ mask-composite:intersect;
+}
 </style></template><template id="console-startup"><script src="src/services/store.js?v=2.1.0-20260917"></script>
     <script src="src/services/schemas.js?v=2.1.0-20260917"></script>
     <script src="src/services/storage.js?v=2.1.0-regiment-new"></script>
@@ -961,7 +1167,7 @@ h2 { margin: 0; font: inherit; }
     <script src="src/domain/augmetics.js?v=2.1.0-20261218"></script>
     <script src="src/ui/character-views.js?v=crt-clean-1"></script>
     <script src="src/features/character.js?v=crt-clean-1"></script>
-    <script src="pulse-crt.js?v=holo-chaos-2"></script></template><template id="console-editors"><script src="src/features/regiment.js?v=crt-clean-1"></script>
+    <script src="pulse-crt.js?v=bio-approved-ad41a42"></script></template><template id="console-editors"><script src="src/features/regiment.js?v=crt-clean-1"></script>
     <script src="src/features/xeno.js?v=crt-clean-1"></script>
     <script src="src/features/power-armor.js?v=crt-clean-1"></script>
     <script src="src/catalogs/arsenal-workshop.js?v=2.1.0-review-2"></script>

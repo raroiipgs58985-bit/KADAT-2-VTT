@@ -157,6 +157,131 @@ function holoSignal(t){for(let i=1;i<holoFrames.length;i++){if(t<=holoFrames[i][
     return 4250+(11770-4250)*(age-580)/(rig.modeDuration-580-470);
   }
 
+  // A low-resolution phosphor signal, independent of the lighting renderer.
+  // Works even where the mobile editor pauses the physical console animation.
+  const bioReducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+  const bioSignals=new Map();
+  const bioDelay=()=>15000+Math.random()*45000;
+  function clearBioGlitch(state){
+    state.overlay?.remove();
+    state.overlay=null;
+    state.host.removeAttribute('data-bio-glitch');
+    state.started=0;
+  }
+  function startBioGlitch(state,now){
+    const {host}=state;
+    const layers=[state.scene];
+    if(!state.scene)return;
+    const overlay=document.createElement('div');
+    overlay.className='bio-glitch-overlay';
+    overlay.setAttribute('aria-hidden','true');
+    // Map-style torn signal: cut segments, shifted image, and a faint offset echo.
+    const bands=[[19,28,-10.0],[44,54,11.0],[73,79,-8.2]];
+    bands.forEach(([top,bottom,shift],i)=>{
+      const band=document.createElement('div');
+      band.className='bio-glitch-band';
+      band.style.setProperty('--top',top+'%');
+      band.style.setProperty('--bottom',bottom+'%');
+      band.style.setProperty('--shift',shift+'%');
+      band.style.setProperty('--cut-left',(i===1?10:1)+'%');
+      band.style.setProperty('--cut-right',(i===1?1:9)+'%');
+      band.style.setProperty('--band-delay',(i*22)+'ms');
+      for(const name of ['bio-glitch-inner','bio-glitch-echo']){
+        const inner=document.createElement('div');
+        inner.className=name;
+        for(const layer of layers)inner.append(layer.cloneNode(true));
+        band.append(inner);
+      }
+      overlay.append(band);
+    });
+    host.append(overlay);
+    host.setAttribute('data-bio-glitch','true');
+    state.overlay=overlay;
+    state.started=now;
+  }
+  function paintBioRaster(state,now,still){
+    const {canvas,ctx:g}=state,w=canvas.width,h=canvas.height;
+    const airborne=!!state.host.closest('.projected-bio,.mobile-bio');
+    const age=state.started?now-state.started:-1;
+    const fault=age>=0&&age<1000;
+    const strength=fault?Math.min(1,age/100,(1000-age)/170):0;
+    const rnd=Math.random;
+    g.clearRect(0,0,w,h);
+    // Fine-grained green phosphor snow is always visible, rather than a static stripe texture.
+    g.fillStyle=airborne?'rgba(169,255,118,.085)':'rgba(157,240,92,.16)';
+    for(let i=0;i<4200;i++)g.fillRect(rnd()*w|0,rnd()*h|0,1,1);
+    g.fillStyle=airborne?'rgba(0,9,2,.055)':'rgba(0,9,2,.29)';
+    for(let i=0;i<3200;i++)g.fillRect(rnd()*w|0,rnd()*h|0,1+(i%3===0),1);
+    g.fillStyle=airborne?'rgba(159,249,110,.12)':'rgba(159,249,110,.20)';
+    for(let i=0;i<155;i++)g.fillRect(rnd()*w|0,rnd()*h|0,1+rnd()*6|0,1);
+    // Keep the subtle airborne traversal, never paint a bright full-width sweep on the CRT portrait.
+    if(airborne){
+      const y=still?h*.38:(now%3400)/3400*h;
+      const sweep=g.createLinearGradient(0,y-18,0,y+11);
+      sweep.addColorStop(0,'rgba(87,173,43,0)');
+      sweep.addColorStop(.63,'rgba(124,239,83,.025)');
+      sweep.addColorStop(.70,'rgba(177,255,124,.075)');
+      sweep.addColorStop(1,'rgba(87,173,43,0)');
+      g.fillStyle=sweep;g.fillRect(0,y-18,w,29);
+    }
+    if(fault){
+      // A concentrated storm of dots and short digital dropouts migrates across the torn bands.
+      const centre=h*(.18+.65*(age/1000)),spread=h*.22;
+      for(let i=0;i<1050;i++){
+        const py=centre+(rnd()-.5)*spread;
+        if(py<0||py>=h)continue;
+        const px=rnd()*w|0;
+        g.fillStyle=i%6===0?'rgba(0,5,0,'+(.82*strength)+')':'rgba(173,255,110,'+((.3+rnd()*.55)*strength)+')';
+        g.fillRect(px,py|0,i%6===0?8+rnd()*28:1+rnd()*8,i%6===0?2+rnd()*2:1);
+      }
+      for(let i=0;i<9;i++){
+        g.fillStyle='rgba(2,15,4,'+(.65*strength)+')';
+        g.fillRect(rnd()*w|0,centre+(rnd()-.5)*spread,20+rnd()*92,1+rnd()*3);
+      }
+      g.fillStyle='rgba(157,255,99,'+(.45*strength)+')';
+      g.fillRect(w*.07,centre,w*.86,1);
+    }
+  }
+  function tickBioGlitch(){
+    if(!dialog.open||document.hidden)return;
+    const now=performance.now(),still=bioReducedMotion.matches;
+    const active=screen.querySelector('.bridge')?.dataset.projection==='character';
+    const zones=active?['.projected-bio','.mobile-bio']:['.main-bio'];
+    const hosts=new Set();
+    for(const zone of zones){
+      const el=screen.querySelector(zone);
+      const host=el?.querySelector('.bio-composite')||el?.querySelector('.bio-image');
+      if(!host||!host.getClientRects().length||host.getBoundingClientRect().width<2)continue;
+      hosts.add(host);
+      let state=bioSignals.get(host);
+      if(!state){
+        const canvas=document.createElement('canvas');
+        canvas.className='bio-signal-raster';canvas.width=480;canvas.height=192;
+        canvas.setAttribute('aria-hidden','true');
+        let scene=Array.from(host.children).find(el=>el.classList.contains('bio-signal-scene'));
+        if(!scene){
+          scene=document.createElement('div');scene.className='bio-signal-scene';
+          while(host.firstChild)scene.append(host.firstChild);
+          host.append(scene);
+        }
+        host.append(canvas);
+        const ctx=canvas.getContext('2d');
+        if(!ctx){canvas.remove();continue;}
+        state={host,canvas,ctx,scene,overlay:null,started:0,next:now+bioDelay(),painted:false};
+        bioSignals.set(host,state);
+      }
+      if(state.started&&(still||now-state.started>=1000)){
+        clearBioGlitch(state);state.next=now+bioDelay();
+      }
+      if(!still&&!state.started&&now>=state.next)startBioGlitch(state,now);
+      if(!still||!state.painted){paintBioRaster(state,now,still);state.painted=true;}
+    }
+    for(const [host,state] of bioSignals)if(!hosts.has(host)){
+      clearBioGlitch(state);state.canvas.remove();bioSignals.delete(host);
+    }
+  }
+  setInterval(tickBioGlitch,85);
+
   let rig;
   function aim(machine, now) {
     if(machine.inert)return;
@@ -167,7 +292,8 @@ function holoSignal(t){for(let i=1;i<holoFrames.length;i++){if(t<=holoFrames[i][
     const {board,head,beam,ctx:g}=rig;
     if(!g)return;
     const phase=now*Math.PI/5000;
-    const clock=holoClock(rig,now);
+    const projectingCharacter=screen.querySelector(".bridge")?.dataset.projection==="character";
+    const clock=projectingCharacter?0:holoClock(rig,now);
     const [beamPower,mapPower]=holoSignal(clock);
     board.style.filter='opacity('+mapPower+')';
     const anomalous=clock>=3670&&clock<12240;
@@ -199,22 +325,39 @@ function holoSignal(t){for(let i=1;i<holoFrames.length;i++){if(t<=holoFrames[i][
     }
     const u=(1-Math.cos(phase*2))*.5;
     const x=26.56+.14*u, y=8.82+.62*u;
-    const axis=Math.atan2(10.065-y,49.1-x);
     const s=18.2/330;
-    head.style.transform='translate('+(x-189*s)+'cqw,'+(y-149*s)+'cqw) rotate('+(axis-0.433)+'rad)';
-    const w=machine.getBoundingClientRect().width/100;
-    const matrix=getComputedStyle(board).transform;
-    const mat=matrix==='none'?new DOMMatrixReadOnly():new DOMMatrixReadOnly(matrix);
-    function point(a,b){
-      const p=mat.transformPoint({x:(a-.5)*33.4*w,y:(b-.5)*22.85*w});
-      return [49.1+p.x/p.w/w,10.065+p.y/p.w/w];
+    const desiredWidth=projectingCharacter?1360:1040;
+    if(beam.width!==desiredWidth)beam.width=desiredWidth;
+    let axis,X,Y;
+    if(projectingCharacter){
+      // Aim at the visible biological image (not the hidden, tilted sector map).
+      // The lens and projected image share the same bridge coordinate space.
+      const surface=screen.querySelector(".holo-sector");
+      const portrait=screen.querySelector(".projected-bio .bio-composite") ||
+        screen.querySelector(".projected-bio .bio-image");
+      const base=surface.getBoundingClientRect(),target=portrait?.getBoundingClientRect();
+      if(target?.width>1 && target.height>1 && base.width>1){
+        const unit=base.width/100;
+        X=(target.left+target.width*.52-base.left)/unit;
+        Y=(target.top+target.height*.5-base.top)/unit;
+      }else{X=50;Y=7;}
+      axis=Math.atan2(Y-y,X-x);
+    }else{
+      // Original sector-map geometry and footprint are intentionally unchanged.
+      axis=Math.atan2(10.065-y,49.1-x);
+      const w=machine.getBoundingClientRect().width/100;
+      const matrix=getComputedStyle(board).transform;
+      const mat=matrix==='none'?new DOMMatrixReadOnly():new DOMMatrixReadOnly(matrix);
+      function point(a,b){
+        const p=mat.transformPoint({x:(a-.5)*33.4*w,y:(b-.5)*22.85*w});
+        return [49.1+p.x/p.w/w,10.065+p.y/p.w/w];
+      }
+      const landing=anomalous?.40:.086;
+      const A=point(landing,0),B=point(landing,1),dx=B[0]-A[0],dy=B[1]-A[1];
+      const slope=Math.tan(axis),t=((A[0]-x)*slope+y-A[1])/(dy-dx*slope);
+      X=A[0]+dx*t;Y=A[1]+dy*t;
     }
-    // The footprint lies just inside the visible plane. Intersect its centreline
-    // with the ray from the moving lens to the centre of the projected chart.
-    const landing=anomalous?.40:.086;
-    const A=point(landing,0),B=point(landing,1),dx=B[0]-A[0],dy=B[1]-A[1];
-    const slope=Math.tan(axis),t=((A[0]-x)*slope+y-A[1])/(dy-dx*slope);
-    const X=A[0]+dx*t,Y=A[1]+dy*t;
+    head.style.transform='translate('+(x-189*s)+'cqw,'+(y-149*s)+'cqw) rotate('+(axis-0.433)+'rad)';
     const cycle=((now-start)%8000)/8000;
     const drive=Math.exp(-(((cycle-.097)/.052)**2));
     if(!rig.sheet){
@@ -248,8 +391,8 @@ function holoSignal(t){for(let i=1;i<holoFrames.length;i++){if(t<=holoFrames[i][
       }
     }
     const d=Math.hypot(X-x,Y-y);
-    g.setTransform(40,0,0,40,-1000,0);g.clearRect(25,0,26,18);
-    g.translate(x,y);g.rotate(axis);g.scale(d/380,d/380);
+    g.setTransform(40,0,0,40,-1000,0);g.clearRect(25,0,beam.width/40,18);
+    g.translate(x,y);g.rotate(axis);g.scale(d/380,d/380*(projectingCharacter?1.18:1));
     g.globalAlpha=(.70+.28*drive+.02*Math.cos(2*phase))*beamPower;
     g.drawImage(rig.sheet,-48,-224);
     const first=clock>=3150&&clock<3670,second=false;
@@ -338,6 +481,52 @@ function holoSignal(t){for(let i=1;i<holoFrames.length;i++){if(t<=holoFrames[i][
     development: "M6 2H26L6 30H26ZM13 6L16 10L19 6M13 26L16 22L19 26",
     files: "M3 6L26 26M6 3L2 8M29 6L6 26M26 3L30 8M10 10L16 5L22 10",
   };
+  // Approved visual references selected by the owner; original generator data is unchanged.
+  const BIO_REFERENCES = {"human": {"url": "assets/bio-test/darktide-human-reference.png", "style": "--iw:296.30%;--ih:133.33%;--ix:-175.19%;--iy:-2.00%", "crop": true, "source": "https://forums.fatsharkgames.com/t/dev-blog-character-customization/49024"}, "astartes": {"url": "https://i.pinimg.com/originals/9f/6d/c2/9f6dc2eed12010f88a02aba158755743.jpg", "style": "--pos:50% 30%;--zoom:1.08", "crop": false, "source": "https://www.pinterest.com/pin/space-marine-portrait-art-by-toni-justamante-jacobs-40k-gallery--582090320619836470/"}, "eldar": {"url": "https://i.pinimg.com/736x/7b/20/09/7b2009e0914a46f3b34612624c473b63.jpg", "style": "--iw:101.41%;--ih:125.00%;--ix:-1.41%;--iy:-2.50%", "crop": true, "source": "https://dk.pinterest.com/pin/706431891591206189/"}, "drukhari": {"url": "https://www.gamerguides.com/assets/media/crop768/15/35872/marazhai_icon-61b88038.png", "style": "--pos:50% 25%;--zoom:1.12", "crop": false, "source": "https://www.gamerguides.com/warhammer-40k-rogue-trader/database/companions/companions/marazhai"}, "ogryn": {"url": "https://darktide.gameslantern.com/storage/sites/darktide/build-editor/cover-images/RmoOvYtN9hjh9DpLeSWoH66dL3DRUITqy25A6d4I.jpg", "style": "--iw:226.73%;--ih:102.04%;--ix:-63.36%;--iy:0.00%", "crop": true, "source": "https://darktide.gameslantern.com/builds/9b89f339-3aba-490d-9de1-8fc37876f5b9/ogryn-tanky-and-indomitable"}, "ratling": {"url": "https://wh40k.lexicanum.com/mediawiki/images/9/91/Ratling_squad.jpg", "style": "--iw:191.22%;--ih:204.08%;--ix:0.00%;--iy:-58.16%", "crop": true, "source": "https://wh40k.lexicanum.com/wiki/File:Ratling_squad.jpg"}, "squat": {"url": "https://www.belloflostsouls.net/wp-content/uploads/2022/05/Leagues-of-votann-face-3.jpg", "style": "--pos:48% 45%;--zoom:1.12", "crop": false, "source": "https://www.belloflostsouls.net/2022/05/warhammer-40k-the-leagues-of-votann-are-clones.html"}, "beastman": {"url": "https://i.pinimg.com/originals/06/a6/46/06a646fc85283b38c5ba5ae2a5887428.png", "style": "--iw:182.43%;--ih:263.16%;--ix:-39.39%;--iy:0.00%", "crop": true, "source": "https://www.pinterest.com/pin/591941944793634858/"}, "mutant": {"url": "https://wh40k.lexicanum.com/mediawiki/images/0/0f/Dark_Heresy_-_Creatures_Anathema_-_Hullghast.jpg", "style": "--iw:205.77%;--ih:125.00%;--ix:-32.31%;--iy:-10.00%", "crop": true, "source": "https://wh40k.lexicanum.com/wiki/File:Dark_Heresy_-_Creatures_Anathema_-_Hullghast.jpg"}, "tau": {"url": "https://i.pinimg.com/originals/5e/35/29/5e352921a4c164995007fe4e104151b7.jpg", "style": "--pos:50% 30%;--zoom:1.22", "crop": false, "source": "https://www.pinterest.com/pin/a-warrior-calls-tau-concept-marcus-whinney--250160954293144513/"}};
+  function portraitInfo(c){
+    return BIO_REFERENCES[c.race.id] || BIO_REFERENCES.human;
+  }
+  // Approved landscape catalog; no character/regiment mechanics modified.
+  const WORLD_ART = {"wild-world": {"url": "https://wh40k.lexicanum.com/mediawiki/images/2/2a/Feral_World.jpg", "name": "Дикий мир", "source": "https://wh40k.lexicanum.com/wiki/Feral_World"}, "feudal-world": {"url": "https://cdn.sega.co.uk/mhc-tw/public/styles/3840/public/content/post/image/brettonia_0201.jpg.webp?itok=hro0diJn", "name": "Феодальный мир", "source": "https://www.totalwar.com/news/total-war-warhammer-assembly-kit-terry-intro"}, "death-world-nature": {"url": "https://i.pinimg.com/736x/74/7c/01/747c01e6977fe5dbaac7bbab6e567e81.jpg", "name": "Мир смерти — природа", "source": "https://www.pinterest.com/pin/526780487656205266/"}, "death-world-technogenic": {"url": "https://i.pinimg.com/originals/7e/dc/89/7edc89cd764a3349715d21e20905e7cf.jpg", "name": "Мир смерти — техногенный", "source": "https://www.pinterest.com/pin/521010250641645949/"}, "frontier": {"url": "https://cdnb.artstation.com/p/assets/images/images/051/891/229/large/toni-justamante-jacobs-imperium-outpos2.jpg?1658417608", "name": "Мир-фронтир", "source": "https://justaman.artstation.com/projects/3q41RB"}, "prison-world": {"url": "https://3.bp.blogspot.com/-P_pLppB09mA/US0ATgaRtEI/AAAAAAAAF7Q/oKCb8DRQJSU/s1600/RogueTrader_Prison_Mine_MarkMolnar.jpg", "name": "Мир-тюрьма", "source": "https://momarkmagic.blogspot.com/2013/02/rogue-trader-prison-mine.html"}, "agri-world": {"url": "https://wh40k.lexicanum.com/mediawiki/images/d/d3/40k-190-swords-to-plowshares.jpg", "name": "Агро-мир", "source": "https://wh40k.lexicanum.com/wiki/Agri_World"}, "hive-world": {"url": "https://assets-global.website-files.com/65786ec854ee7451f4f72921/66226732112fe1e8f8bb63c1_65786ec854ee7451f4f72be1_Artboard-3.jpg", "name": "Мир-улей", "source": "https://www.playdarktide.com/news/dev-blog-level-design"}, "imperial-world": {"url": "https://i.pinimg.com/originals/f6/a5/9a/f6a59adf7b462420504cf4ea80df039a.png", "name": "Имперский мир", "source": "https://www.pinterest.com/pin/521010250645791535/"}, "fortress-world": {"url": "https://www.belloflostsouls.net/wp-content/uploads/2017/12/600px-HowlingGriffonsFortress.jpg", "name": "Мир-крепость", "source": "https://www.belloflostsouls.net/2017/12/"}, "forge-world": {"url": "https://i.pinimg.com/originals/f2/c0/60/f2c060f602e580fa2e9b7911a3c681cc.jpg", "name": "Мир-кузня", "source": "https://www.pinterest.com/pin/768286017715034674/"}, "battle-fleet": {"url": "https://cdna.artstation.com/p/assets/images/images/011/487/000/large/samuel-allan-battlefleet-interior-10.jpg?1529851257", "name": "Боевой флот", "source": "https://samuelallan.artstation.com/projects/ygwm5"}, "voidborn": {"url": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEjPXFBTfRwxNxBY5Qpc8iFUhOLrtHh-C5XF4pyKs2pQ0dShxEWakChFrFKYhnaUQ-2T-qsWquD6jlIGWeEol94CZhXhs6C0QtPnWURISeOO2n2RXHiaj9TgpkRgm_U7BxSfWl8__xXBNDI/s1600/Dark_Heresy_Panopticon_Station_MarkMolnar.jpg", "name": "Пустотные суда и станции", "source": "https://momarkmagic.blogspot.com/2012/07/warhammer-40k-dark-heresy-illustrations.html"}, "homeworld-016-agromir": {"url": "https://wh40k.lexicanum.com/mediawiki/images/d/d3/40k-190-swords-to-plowshares.jpg", "name": "Агро-мир", "source": "https://wh40k.lexicanum.com/wiki/Agri_World"}, "homeworld-017-dikiy-mir": {"url": "https://wh40k.lexicanum.com/mediawiki/images/2/2a/Feral_World.jpg", "name": "Дикий мир", "source": "https://wh40k.lexicanum.com/wiki/Feral_World"}, "homeworld-018-pogranichnyy-mir": {"url": "https://cdnb.artstation.com/p/assets/images/images/051/891/229/large/toni-justamante-jacobs-imperium-outpos2.jpg?1658417608", "name": "Мир-фронтир", "source": "https://justaman.artstation.com/projects/3q41RB"}, "homeworld-019-imperskiy-mir": {"url": "https://i.pinimg.com/originals/f6/a5/9a/f6a59adf7b462420504cf4ea80df039a.png", "name": "Имперский мир", "source": "https://www.pinterest.com/pin/521010250645791535/"}, "homeworld-020-mir-smerti": {"url": "https://i.pinimg.com/736x/74/7c/01/747c01e6977fe5dbaac7bbab6e567e81.jpg", "name": "Мир смерти — природа", "source": "https://www.pinterest.com/pin/526780487656205266/"}, "homeworld-021-mir-krepost": {"url": "https://www.belloflostsouls.net/wp-content/uploads/2017/12/600px-HowlingGriffonsFortress.jpg", "name": "Мир-крепость", "source": "https://www.belloflostsouls.net/2017/12/"}, "homeworld-022-mir-uley": {"url": "https://assets-global.website-files.com/65786ec854ee7451f4f72921/66226732112fe1e8f8bb63c1_65786ec854ee7451f4f72be1_Artboard-3.jpg", "name": "Мир-улей", "source": "https://www.playdarktide.com/news/dev-blog-level-design"}, "homeworld-023-mir-hram": {"url": "", "name": "Мир-храм", "source": "https://40k.gallery/shrine-world/"}, "homeworld-024-mir-kuznica": {"url": "https://i.pinimg.com/originals/f2/c0/60/f2c060f602e580fa2e9b7911a3c681cc.jpg", "name": "Мир-кузня", "source": "https://www.pinterest.com/pin/768286017715034674/"}, "homeworld-025-mir-ratlingov": {"url": "https://cubicle7games.com/media/wysiwyg/TOW_72904_0054_Introducing_Hernhausen.jpg", "name": "Мир ратлингов", "source": "https://cubicle7games.com/en_EU/blog/a-gms-trusted-shield-%E2%80%93-behind-the-warhammer-the-old-world-roleplaying-game-gamemasters-screen"}, "homeworld-026-mir-ogrinov": {"url": "https://www.joemadart.com/images/mainart/max/Warhammer-40k-Dark-Millennium-decor-madureira-color-m.jpg", "name": "Мир огринов", "source": "https://www.joemadart.com/artpages/dark-angels-temple-ruins-alternative-concept-art.php"}, "homeworld-027-mir-zverolyudov": {"url": "https://whfb.lexicanum.com/mediawiki/images/4/42/Herdstone_TW.jpg", "name": "Мир зверолюдов", "source": "https://whfb.lexicanum.com/wiki/Herdstone"}, "homeworld-028-postapokalipticheskiy-mir": {"url": "https://vignette.wikia.nocookie.net/warhammer40k/images/e/e4/Urgall_Depression_Aftermath.png/revision/latest?cb=20140415173824", "name": "Постапокалиптический мир", "source": "https://warhammer40k.wikia.com/wiki/Drop_Site_Massacre"}, "homeworld-029-pustota": {"url": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEjPXFBTfRwxNxBY5Qpc8iFUhOLrtHh-C5XF4pyKs2pQ0dShxEWakChFrFKYhnaUQ-2T-qsWquD6jlIGWeEol94CZhXhs6C0QtPnWURISeOO2n2RXHiaj9TgpkRgm_U7BxSfWl8__xXBNDI/s1600/Dark_Heresy_Panopticon_Station_MarkMolnar.jpg", "name": "Пустотные суда и станции", "source": "https://momarkmagic.blogspot.com/2012/07/warhammer-40k-dark-heresy-illustrations.html"}, "homeworld-030-feodalnyy-mir": {"url": "https://cdn.sega.co.uk/mhc-tw/public/styles/3840/public/content/post/image/brettonia_0201.jpg.webp?itok=hro0diJn", "name": "Феодальный мир", "source": "https://www.totalwar.com/news/total-war-warhammer-assembly-kit-terry-intro"}, "homeworld-031-shahterskiy-mir": {"url": "https://www.belloflostsouls.net/wp-content/uploads/2024/07/necromunda-hive-secundus-crane-art.jpg", "name": "Шахтёрский мир", "source": "https://www.belloflostsouls.net/2024/07/necromunda-hive-secundus-we-need-this-as-an-rpg-setting-now.html"}, "race-eldar": {"url": "https://wh40k.lexicanum.com/mediawiki/images/5/5f/CraftworldArt7.jpg", "name": "Эльдари — мир-корабль", "source": "https://wh40k.lexicanum.com/wiki/Craftworld"}, "race-drukhari": {"url": "https://wh40k.lexicanum.com/mediawiki/images/thumb/6/68/Commorragh_art_2.jpg/600px-Commorragh_art_2.jpg", "name": "Друкхари — Комморра", "source": "https://wh40k.lexicanum.com/wiki/Commorragh"}, "race-tau": {"url": "https://assets.warhammer-community.com/gallery/all/249ed685.jpg", "name": "Тау — мир септа", "source": "https://www.warhammer-community.com/en-gb/articles/6t4uXwVK/psychic-awakening-beyond-the-startide-nexus/"}};
+  const RACE_WORLD_ART = Object.freeze({
+    eldar:'race-eldar', drukhari:'race-drukhari', tau:'race-tau',
+    ogryn:'homeworld-026-mir-ogrinov', ratling:'homeworld-025-mir-ratlingov',
+    beastman:'homeworld-027-mir-zverolyudov', mutant:'homeworld-028-postapokalipticheskiy-mir',
+    squat:'homeworld-031-shahterskiy-mir'
+  });
+  function portraitWorld(c){
+    if(c.race.id!=='human' && c.race.id!=='astartes') return RACE_WORLD_ART[c.race.id] || '';
+    const key=c.world.regimentSnapshot?.homeworldId || c.world.id;
+    return WORLD_ART[key] ? key : '';
+  }
+  function worldPicture(w){
+    if(!w.url) return '';
+    return `<img class="bio-land-image" src="${esc(w.url)}" alt="" referrerpolicy="no-referrer" onerror="this.hidden=true">`;
+  }
+  function portraitPane(c,zone){
+    const ref=portraitInfo(c),wid=portraitWorld(c),w=WORLD_ART[wid];
+    const photo=`<div class="bio-image ${ref.crop?'bio-crop':''}" style="${ref.style}"><img src="${esc(ref.url)}" alt="${esc(c.race.name)}" referrerpolicy="no-referrer"><div class="bio-raster"></div></div>`;
+    const label=`<div class="bio-preview-caption"><b>${esc(c.race.name)}</b><span>${esc(c.specialty.name)}</span>${w?`<small>${esc(w.name)}</small>`:''}</div>`;
+    const content=w?`<div class="bio-composite"><div class="bio-landscape">${worldPicture(w)}</div><div class="bio-person">${photo}</div><div class="bio-composite-scan"></div></div>${label}`:`<div class="bio-person">${photo}${label}</div>`;
+    return `<div class="bio-portrait ${zone}" data-bio-race="${esc(c.race.id)}" data-bio-world="${esc(wid)}" ${w?'data-composite="true"':''}>${content}</div>`;
+  }
+  function syncPortrait(){
+    const bridge=screen.querySelector('.bridge');
+    if(!bridge)return;
+    const c=character.getCharacter();
+    const active=page.parentNode===host && window.KadatModes.current()==='character';
+    bridge.dataset.projection=active?'character':'sector';
+    for(const zone of ['main-bio','projected-bio','mobile-bio']){
+      const el=bridge.querySelector('.'+zone);
+      if(!el)continue;
+      if(el.dataset.bioRace!==c.race.id || el.dataset.bioWorld!==portraitWorld(c)){
+        el.outerHTML=portraitPane(c,zone);
+      }else{
+        el.querySelector('.bio-preview-caption b').textContent=c.race.name;
+        el.querySelector('.bio-preview-caption span').textContent=c.specialty.name;
+      }
+    }
+  }
   function instrument(c, ready, status) {
     const crop = (name,x,y,w,h,content="") =>
       `<div class="slice ${name}" style="--x:${x};--y:${y};--w:${w};--h:${h}">${content}</div>`;
@@ -345,8 +534,7 @@ function holoSignal(t){for(let i=1;i<holoFrames.length;i++){if(t<=holoFrames[i][
     return `
       ${crop("main-glass",595,145,618,535,`
         <header><strong>КАДАТ</strong><span>Личное дело</span><b>${esc(status)}</b></header>
-        <div class="signal"><span>Профиль</span><span>${esc(c.race.name)}</span></div>
-        <div class="identity"><strong title="${esc(c.name)}">${esc(c.name)}</strong><span>${esc(c.specialty.name)}</span></div>`)}
+        ${portraitPane(c,"main-bio")}`)}
       <div class="instrument-side lhs"><div class="slice port-top">
         <div class="bio"><div>${icon("character")}<span>${esc(c.race.name)}</span></div>
           <strong>${esc(c.specialty.name)}</strong><span>${esc(c.world.name)}</span></div>
@@ -388,7 +576,25 @@ function holoSignal(t){for(let i=1;i<holoFrames.length;i++){if(t<=holoFrames[i][
     const ready = 4 - new Set(errors.filter(e => e.step < 4).map(e => e.step)).size;
     const style = document.querySelector("#console-style")?.innerHTML ?? '<link rel="stylesheet" href="styles/bridge.css?v=4">';
     screen.innerHTML = `${style}
-      <main class="bridge"><div class="holo-sector" aria-hidden="true"><svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="dim-lens" color-interpolation-filters="sRGB"><feColorMatrix id="green-mask" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0" result="mask"/><feComposite in="SourceGraphic" in2="mask" operator="out"/></filter><filter id="hostile-lens" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -9 12 -2.4 0 -.07" result="green"/><feComposite in="SourceGraphic" in2="green" operator="out" result="base"/><feColorMatrix id="lens-color" in="SourceGraphic" type="matrix" values="0 1 0 0 0  .12 0 0 0 0  0 .1 0 0 0  0 0 0 1 0" result="colored"/><feComposite in="colored" in2="green" operator="in" result="lens"/><feComponentTransfer in="lens" result="dimmed"><feFuncA id="lens-power" type="linear" slope="1"/></feComponentTransfer><feMerge><feMergeNode in="base"/><feMergeNode in="dimmed"/></feMerge></filter></svg><div class="sector-board"><svg class="chart" viewBox="16 18 760 520">
+      <main class="bridge"><div class="holo-sector" aria-hidden="true"><svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="bio-project-light" x="-12%" y="-12%" width="124%" height="124%" color-interpolation-filters="sRGB">
+<feColorMatrix in="SourceGraphic" type="saturate" values="0" result="gray"/>
+<feColorMatrix in="gray" type="matrix" values="0 0 0 0 .30  0 0 0 0 .91  0 0 0 0 .23  1.75 0 0 0 -.24" result="body"/>
+<feComponentTransfer in="body" result="soft"><feFuncA type="gamma" amplitude="1" exponent="1.04" offset="0"/></feComponentTransfer>
+<feConvolveMatrix in="gray" order="3" kernelMatrix="0 -1 0 -1 4 -1 0 -1 0" divisor="1" preserveAlpha="true" result="contours"/>
+<feColorMatrix in="contours" type="matrix" values="0 0 0 0 .76  0 0 0 0 1  0 0 0 0 .44  3.8 0 0 0 -.024" result="trace"/>
+<feGaussianBlur in="trace" stdDeviation="1.5" result="halo"/>
+<feComponentTransfer in="halo" result="faint"><feFuncA type="linear" slope=".9"/></feComponentTransfer>
+<feMerge><feMergeNode in="faint"/><feMergeNode in="soft"/><feMergeNode in="trace"/></feMerge>
+</filter><filter id="bio-world-light" x="-12%" y="-12%" width="124%" height="124%" color-interpolation-filters="sRGB">
+<feColorMatrix in="SourceGraphic" type="saturate" values="0" result="gray"/>
+<feColorMatrix in="gray" type="matrix" values="0 0 0 0 .30  0 0 0 0 .91  0 0 0 0 .23  1.00 0 0 0 -.22" result="body"/>
+<feComponentTransfer in="body" result="soft"><feFuncA type="gamma" amplitude=".83" exponent="1.25" offset="0"/></feComponentTransfer>
+<feConvolveMatrix in="gray" order="3" kernelMatrix="0 -1 0 -1 4 -1 0 -1 0" divisor="1" preserveAlpha="true" result="contours"/>
+<feColorMatrix in="contours" type="matrix" values="0 0 0 0 .76  0 0 0 0 1  0 0 0 0 .44  3.4 0 0 0 -.024" result="trace"/>
+<feGaussianBlur in="trace" stdDeviation="1.5" result="halo"/>
+<feComponentTransfer in="halo" result="faint"><feFuncA type="linear" slope=".8"/></feComponentTransfer>
+<feMerge><feMergeNode in="faint"/><feMergeNode in="soft"/><feMergeNode in="trace"/></feMerge>
+</filter><filter id="bio-phosphor" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="table" tableValues=".005 .04 .13 .38 .71 .96"/><feFuncG type="table" tableValues=".015 .17 .40 .70 .93 1"/><feFuncB type="table" tableValues=".008 .055 .12 .23 .46 .73"/></feComponentTransfer></filter><filter id="dim-lens" color-interpolation-filters="sRGB"><feColorMatrix id="green-mask" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0" result="mask"/><feComposite in="SourceGraphic" in2="mask" operator="out"/></filter><filter id="hostile-lens" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -9 12 -2.4 0 -.07" result="green"/><feComposite in="SourceGraphic" in2="green" operator="out" result="base"/><feColorMatrix id="lens-color" in="SourceGraphic" type="matrix" values="0 1 0 0 0  .12 0 0 0 0  0 .1 0 0 0  0 0 0 1 0" result="colored"/><feComposite in="colored" in2="green" operator="in" result="lens"/><feComponentTransfer in="lens" result="dimmed"><feFuncA id="lens-power" type="linear" slope="1"/></feComponentTransfer><feMerge><feMergeNode in="base"/><feMergeNode in="dimmed"/></feMerge></filter></svg><div class="sector-board"><svg class="chart" viewBox="16 18 760 520">
 <defs><radialGradient id="star"><stop stop-color="#fffed3"/><stop offset=".29" stop-color="#d2ff95"/><stop offset=".34" stop-color="#c3ff4f" stop-opacity=".38"/><stop offset="1" stop-color="#a9fa45" stop-opacity="0"/></radialGradient>
 <clipPath id="rest"><path id="remain" clip-rule="evenodd"/></clipPath>
 <clipPath id="cut0"><path id="row0"/></clipPath><clipPath id="cut1"><path id="row1"/></clipPath><clipPath id="cut2"><path id="row2"/></clipPath>
@@ -418,7 +624,7 @@ function holoSignal(t){for(let i=1;i<holoFrames.length;i++){if(t<=holoFrames[i][
 <circle cx="336" cy="174" r="1.9" style="fill:var(--prime-hot)" opacity=".8" filter="url(#prime-dust-glow)"/>
 </g>
 </g></svg></div>
-<img class="caption-map" src="sector.webp" alt=""><canvas aria-hidden="true" width="1040" height="720" class="light-cone"></canvas><img class="servo" src="servo.webp" alt=""></div>
+${portraitPane(c,"projected-bio")}<img class="caption-map" src="sector.webp" alt=""><canvas aria-hidden="true" width="1040" height="720" class="light-cone"></canvas><img class="servo" src="servo.webp" alt=""></div>
         <section class="machine">
           ${instrument(c, ready, status)}
           <nav class="keyboard" aria-label="Управление пультом">
@@ -539,6 +745,7 @@ document.querySelector("#main-content").addEventListener('click',e=>{
   frameStyle.rel = "stylesheet";
   frameStyle.href = "styles/bridge-editor.css?v=2";
   function syncMode() {
+    syncPortrait();
     markView(window.KadatModes.current());
     if (["#editor-character-2","#editor-character-3"].includes(consoleRoute()) && window.KadatModes.current()==="character") {
       screen.querySelector(".keyboard [aria-current]")?.removeAttribute("aria-current");
@@ -577,7 +784,7 @@ document.querySelector("#main-content").addEventListener('click',e=>{
     if (!frameStyle.isConnected) document.head.append(frameStyle);
     const hud = screen.querySelector(".hud");
     hud.classList.add("editing");
-    hud.querySelector(".workspace").innerHTML = '<div class="editor-scroll"><slot></slot></div>';
+    hud.querySelector(".workspace").innerHTML = portraitPane(character.getCharacter(),'mobile-bio')+'<div class="editor-scroll"><slot></slot></div>';
     hud.querySelector("footer").innerHTML =
       '<button data-command="back">' + icon("back") + 'К пульту</button>' +
       '<button data-command="files">' + icon("files") + 'Черновики</button>';
@@ -748,6 +955,7 @@ document.querySelector("#main-content").addEventListener('click',e=>{
     if (notice.isConnected || page.parentNode === host || consoleRoute() === "#console-dossier") location.hash = "console";
 
   });
+  character.store.subscribe(()=>syncPortrait());
   window.addEventListener("hashchange", route);
   route();
 })();
