@@ -1099,12 +1099,12 @@ h2 { margin: 0; font: inherit; }
   mask-image:radial-gradient(ellipse 68% 83% at 50% 49%,#000 38%,#000d 57%,#0004 80%,transparent 100%),linear-gradient(90deg,transparent 0,#000 12% 88%,transparent 100%),linear-gradient(0deg,transparent 0,#000 12% 91%,transparent 100%);mask-composite:intersect;
 }
 :is(.projected-bio,.mobile-bio)[data-composite="true"] .bio-landscape{
-  background:transparent!important;opacity:.43;
-  mask-image:radial-gradient(ellipse 50% 57% at 46% 54%,#000 26%,#000b 50%,#0004 76%,transparent 100%);
+  background:transparent!important;opacity:.72;
+  mask-image:radial-gradient(ellipse 58% 64% at 46% 54%,#000 34%,#000d 58%,#0007 80%,transparent 100%);
 }
 :is(.projected-bio,.mobile-bio)[data-composite="true"] .bio-landscape::after{display:none!important}
 :is(.projected-bio,.mobile-bio)[data-composite="true"] .bio-land-image{
-  filter:grayscale(1) contrast(1.05) url(#bio-world-light)!important;
+  filter:grayscale(1) contrast(1.05) brightness(1.14) url(#bio-world-light)!important;
   opacity:1;mix-blend-mode:screen!important;
 }
 :is(.projected-bio,.mobile-bio)[data-composite="true"] .bio-person{
