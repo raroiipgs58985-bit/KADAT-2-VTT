@@ -1096,11 +1096,11 @@ h2 { margin: 0; font: inherit; }
 }
 :is(.projected-bio,.mobile-bio)[data-composite="true"] .bio-composite{
   background:transparent!important;
-  mask-image:radial-gradient(ellipse 75% 95% at 50% 49%,#000 34%,#000d 56%,#0007 76%,transparent 100%);
+  mask-image:radial-gradient(ellipse 68% 83% at 50% 49%,#000 38%,#000d 57%,#0004 80%,transparent 100%),linear-gradient(90deg,transparent 0,#000 12% 88%,transparent 100%),linear-gradient(0deg,transparent 0,#000 12% 91%,transparent 100%);mask-composite:intersect;
 }
 :is(.projected-bio,.mobile-bio)[data-composite="true"] .bio-landscape{
-  background:transparent!important;opacity:.65;
-  mask-image:radial-gradient(ellipse 67% 72% at 46% 54%,#000 22%,#0009 55%,transparent 100%);
+  background:transparent!important;opacity:.43;
+  mask-image:radial-gradient(ellipse 50% 57% at 46% 54%,#000 26%,#000b 50%,#0004 76%,transparent 100%);
 }
 :is(.projected-bio,.mobile-bio)[data-composite="true"] .bio-landscape::after{display:none!important}
 :is(.projected-bio,.mobile-bio)[data-composite="true"] .bio-land-image{
@@ -1108,7 +1108,7 @@ h2 { margin: 0; font: inherit; }
   opacity:1;mix-blend-mode:screen!important;
 }
 :is(.projected-bio,.mobile-bio)[data-composite="true"] .bio-person{
-  z-index:2;mix-blend-mode:screen!important;left:57%;height:111%;top:-2%;
+  z-index:2;mix-blend-mode:screen!important;left:57%;height:108%;top:-1%;
 }
 :is(.projected-bio,.mobile-bio) .bio-image img{
   filter:grayscale(1) contrast(1.08) url(#bio-project-light)!important;
@@ -1123,9 +1123,12 @@ h2 { margin: 0; font: inherit; }
 :is(.projected-bio,.mobile-bio) .bio-raster{background:none!important;}
 :is(.projected-bio,.mobile-bio) .bio-signal-raster{opacity:.68;mask-image:radial-gradient(ellipse 67% 79% at 54% 46%,#000 30%,#0005 60%,transparent 100%);}
 :is(.projected-bio,.mobile-bio) .bio-glitch-band{background:transparent!important}
+.projected-bio[data-composite="true"] .bio-landscape{transform:perspective(65cqw) rotateY(-9deg) translateX(-3%);transform-origin:50% 50%;}
+.projected-bio[data-composite="true"] .bio-person{animation:holoProfileDepth 9s ease-in-out infinite;}
+@keyframes holoProfileDepth{0%,100%{transform:translateX(-50%) perspective(55cqw) rotateY(3deg)}50%{transform:translateX(-49%) perspective(55cqw) rotateY(-3deg)}}
 .projected-bio .bio-preview-caption{text-shadow:0 0 .35cqw #8be746,0 0 .7cqw #479b30}
 @keyframes bioLightDrift{0%,100%{transform:translateY(-.05cqw) skewY(-.38deg)}50%{transform:translateY(.12cqw) skewY(.38deg)}}
-@media(prefers-reduced-motion:reduce){.projected-bio{animation:none!important}}
+@media(prefers-reduced-motion:reduce){.projected-bio,.projected-bio .bio-person{animation:none!important}}
 </style></template><template id="console-startup"><script src="src/services/store.js?v=2.1.0-20260917"></script>
     <script src="src/services/schemas.js?v=2.1.0-20260917"></script>
     <script src="src/services/storage.js?v=2.1.0-regiment-new"></script>
