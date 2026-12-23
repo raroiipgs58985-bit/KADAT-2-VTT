@@ -135,20 +135,39 @@
   const holoFrames=[[0,1,1],[3100,1,1],[3170,.20,.53],[3290,.18,.35],[3400,1,.97],[3530,1,.82],[3670,.18,.40],[3820,.35,.60],[3930,.86,.92],[4250,.92,1],[6250,.92,1],[6770,1,1],[11770,1,1],[11920,.24,.50],[12070,.8,.82],[12240,.28,.52],[12540,.65,.82],[12720,.95,1],[12870,1,1],[17420,1,1]];
 function holoSignal(t){for(let i=1;i<holoFrames.length;i++){if(t<=holoFrames[i][0]){const a=holoFrames[i-1],b=holoFrames[i],u=(t-a[0])/(b[0]-a[0]);return [a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u]}}return [1,1]}
 
+  const HOLO_MIN_DWELL=15000,HOLO_MAX_DWELL=60000;
+  function holoDwell(){return HOLO_MIN_DWELL+Math.floor(Math.random()*(HOLO_MAX_DWELL-HOLO_MIN_DWELL+1));}
+  function holoClock(rig,now){
+    if(now>=rig.modeSince+rig.modeDuration){
+      rig.anomalous=!rig.anomalous;
+      rig.recovering=!rig.anomalous;
+      rig.modeSince=now;
+      rig.modeDuration=holoDwell();
+    }
+    const age=now-rig.modeSince,remaining=rig.modeDuration-age;
+    if(!rig.anomalous){
+      // Play the original return and pre-distortion flickers at their original speed.
+      if(rig.recovering&&age<630)return 12240+age;
+      return Math.max(3100,3670-remaining);
+    }
+    // Hold each state for a random 15–60 s. Preserve the edge flickers;
+    // stretch the coloured projection between those short transitions.
+    if(age<580)return 3670+age;
+    if(remaining<=470)return 12240-remaining;
+    return 4250+(11770-4250)*(age-580)/(rig.modeDuration-580-470);
+  }
+
   let rig;
   function aim(machine, now) {
     if(machine.inert)return;
     if(!rig||rig.machine!==machine){
       const board=screen.querySelector('.sector-board'), head=screen.querySelector('.servo'), beam=screen.querySelector('.light-cone');
-      rig={machine,board,head,beam,ctx:beam.getContext('2d'),anomalyStart:now,delay:0,dim:screen.querySelector('#green-mask')};
+      rig={machine,board,head,beam,ctx:beam.getContext('2d'),anomalous:false,recovering:false,modeSince:now,modeDuration:holoDwell(),dim:screen.querySelector('#green-mask')};
     }
     const {board,head,beam,ctx:g}=rig;
     if(!g)return;
-    let elapsed=now-rig.anomalyStart;
-    // Initial demonstration matches the approved test; later occurrences are irregular and unobtrusive.
-    if(elapsed>17420+rig.delay){rig.delay=13000+Math.random()*22000;rig.anomalyStart=now;elapsed=0;}
     const phase=now*Math.PI/5000;
-    const clock=Math.max(0,elapsed-rig.delay);
+    const clock=holoClock(rig,now);
     const [beamPower,mapPower]=holoSignal(clock);
     board.style.filter='opacity('+mapPower+')';
     const anomalous=clock>=3670&&clock<12240;
