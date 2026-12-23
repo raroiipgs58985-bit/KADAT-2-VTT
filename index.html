@@ -223,7 +223,7 @@ body:has(#console-start)>:not(#console-start,dialog) {visibility:hidden}
 <link rel="preload" as="script" href="src/domain/augmetics.js?v=2.1.0-20261218">
 <link rel="preload" as="script" href="src/ui/character-views.js?v=crt-clean-1">
 <link rel="preload" as="script" href="src/features/character.js?v=crt-clean-1">
-<link rel="preload" as="script" href="pulse-crt.js?v=crt-clean-1"><style>@media(min-width:781px){
+<link rel="preload" as="script" href="pulse-crt.js?v=holo-chaos-1"><style>@media(min-width:781px){
 body.station-app [data-bridge-host] #main-content#main-content#main-content {
  position:absolute!important;inset:0;pointer-events:none;zoom:1!important;--type:clamp(12px,.79cqw,18px);
  & :is(.station-switch,.mobile-record-strip){display:none!important}
@@ -815,10 +815,10 @@ h2 { margin: 0; font: inherit; }
 .holo-sector .chart text{font:600 19px 'DejaVu Sans',sans-serif;fill:#cefa99;stroke:#152309;stroke-width:3px;paint-order:stroke;letter-spacing:.3px}
 .holo-sector .caption-map{width:16.5%;left:41.4%;top:.28cqw;mix-blend-mode:screen}
 .holo-sector .servo{left:0;top:0;width:18.2%;transform-origin:57.272727% 51.736111%;transform:translate(16.14cqw,.60cqw) rotate(-22deg);mix-blend-mode:screen}
-.holo-sector .light-cone{position:absolute;left:25%;top:0;width:16%;height:18cqw;mix-blend-mode:screen;pointer-events:none}
+.holo-sector .light-cone{position:absolute;left:25%;top:0;width:26%;height:18cqw;mix-blend-mode:screen;pointer-events:none}
 @keyframes hovering{0%,100%{transform:translate(0,-.31cqw) rotate(-.65deg)}50%{transform:translate(.14cqw,.31cqw) rotate(.65deg)}}
 @keyframes rock{
-0%,100%{transform:perspective(93cqw) skewX(-16deg) rotateY(-6deg) rotateX(52deg);opacity:.94}
+0%,100%{transform:perspective(93cqw) skewX(-16deg) rotateY(-6deg) rotateX(52deg);opacity:1}
 50%{transform:perspective(93cqw) skewX(-16deg) rotateY(6deg) rotateX(54deg);opacity:1}}
 
 @keyframes scanline{0%,24%,64%,100%{opacity:0}24%{transform:translateY(-80px)}33%,54%{opacity:.47}64%,100%{transform:translateY(560px)}}
@@ -828,6 +828,14 @@ h2 { margin: 0; font: inherit; }
 .holo-sector{height:17.25cqw;overflow:hidden}
 .holo-sector .caption-map{mask-image:linear-gradient(transparent,black 17% 84%,transparent)}
 .holo-sector .chart text{font-weight:500;letter-spacing:.5px}
+.prime-bloom{transform-origin:336px 174px;animation:prime-breathe 2.4s ease-in-out infinite}
+.prime-dust{transform-origin:336px 174px;animation:prime-drift 3.2s ease-in-out infinite}
+@keyframes prime-breathe{0%,100%{transform:scale(.88);opacity:.58}50%{transform:scale(1.16);opacity:.92}}
+@keyframes prime-drift{0%,100%{transform:rotate(-5deg) scale(.96);opacity:.72}50%{transform:rotate(7deg) scale(1.08);opacity:1}}
+.holo-sector .chart{--prime-color:#ff3c41;--prime-hot:color-mix(in srgb,var(--prime-color) 45%,white);--prime-bright:color-mix(in srgb,var(--prime-color) 75%,white);--prime-mid:var(--prime-color);--prime-dark:color-mix(in srgb,var(--prime-color) 62%,black);}
+
+/* Original procedural cloud, on the same perspective plane as the map. No lightning outline. */
+
 .bridge:has(.overlay:not([hidden])) {
  .hud {padding-inline:3%;grid-template-rows:9% 80% 11%}
  .editor-scroll {padding-inline:.4cqw;scrollbar-gutter:stable}
@@ -953,7 +961,7 @@ h2 { margin: 0; font: inherit; }
     <script src="src/domain/augmetics.js?v=2.1.0-20261218"></script>
     <script src="src/ui/character-views.js?v=crt-clean-1"></script>
     <script src="src/features/character.js?v=crt-clean-1"></script>
-    <script src="pulse-crt.js?v=crt-clean-1"></script></template><template id="console-editors"><script src="src/features/regiment.js?v=crt-clean-1"></script>
+    <script src="pulse-crt.js?v=holo-chaos-1"></script></template><template id="console-editors"><script src="src/features/regiment.js?v=crt-clean-1"></script>
     <script src="src/features/xeno.js?v=crt-clean-1"></script>
     <script src="src/features/power-armor.js?v=crt-clean-1"></script>
     <script src="src/catalogs/arsenal-workshop.js?v=2.1.0-review-2"></script>
