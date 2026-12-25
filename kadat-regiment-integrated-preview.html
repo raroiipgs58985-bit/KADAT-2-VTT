@@ -1225,6 +1225,13 @@ h2 { margin: 0; font: inherit; }
 @keyframes regimentHololith{0%,100%{transform:perspective(65cqw) rotateY(-5deg) translateY(-.04cqw)}50%{transform:perspective(65cqw) rotateY(3deg) translateY(.15cqw)}}
 @media(prefers-reduced-motion:reduce){.regiment-hololith{animation:none!important}}
 }
+/* Mask only the painted fan outside the physical optical housing.
+   The canvas is the sole source of projected light in the upper editor. */
+@media(min-width:781px){
+ .bridge:is([data-projection="character"],[data-projection="regiment"]) .holo-sector .servo{
+   mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22330%22%20height%3D%22288%22%20viewBox%3D%220%200%20330%20288%22%3E%3Cdefs%3E%3Cfilter%20id%3D%22soft%22%20x%3D%22-4%25%22%20y%3D%22-4%25%22%20width%3D%22108%25%22%20height%3D%22108%25%22%3E%3CfeGaussianBlur%20stdDeviation%3D%221.25%22%2F%3E%3C%2Ffilter%3E%3C%2Fdefs%3E%3Cpath%20fill%3D%22white%22%20filter%3D%22url(%23soft)%22%20d%3D%22M-5-5H195V101Q195%20109%20203%20116Q211%20126%20211%20142Q212%20159%20203%20169L192%20180L186%20192L186%20293H-5Z%22%2F%3E%3C%2Fsvg%3E");mask-size:100% 100%;mask-repeat:no-repeat;mask-mode:alpha;
+ }
+}
 /* Desktop upper hololith only: reconstruct luminous detail without a solid screen. */
 @media(min-width:781px){
  .holo-sector .regiment-hololith .reg-world-plane{
