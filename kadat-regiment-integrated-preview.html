@@ -1218,7 +1218,46 @@ h2 { margin: 0; font: inherit; }
 .bridge[data-projection=regiment] .holo-sector .light-cone{width:34%}
 @keyframes regimentHololith{0%,100%{transform:perspective(65cqw) rotateY(-5deg) translateY(-.04cqw)}50%{transform:perspective(65cqw) rotateY(3deg) translateY(.15cqw)}}
 @media(prefers-reduced-motion:reduce){.regiment-hololith{animation:none!important}}
-}</style></template><template id="console-startup"><script src="src/services/store.js?v=2.1.0-20260917"></script>
+}
+/* Desktop upper hololith only: reconstruct luminous detail without a solid screen. */
+@media(min-width:781px){
+ .holo-sector .regiment-hololith .reg-world-plane{
+   mask-image:radial-gradient(ellipse 62% 65% at 50% 49%,#000 29%,#000e 45%,#0008 65%,transparent 93%);
+   isolation:isolate;overflow:hidden;
+ }
+ .holo-sector .regiment-hololith img{
+   filter:grayscale(1) contrast(1.09) brightness(.98) url(#hololith-world-relief);opacity:.92;
+ }
+ .holo-sector .regiment-hololith .reg-world-plane::after{content:none}
+ .holo-sector .projected-bio[data-composite="true"] .bio-land-image{
+   filter:grayscale(1) contrast(1.09) brightness(1.06) url(#hololith-world-relief)!important;
+ }
+ .holo-sector .projected-bio[data-composite="true"] .bio-image img{
+   filter:grayscale(1) contrast(1.07) url(#hololith-person-relief)!important;
+ }
+ .holo-sector .projected-bio[data-composite="true"] .bio-landscape{opacity:.83;animation:hololithFarLayer 11s ease-in-out infinite}
+ .holo-sector .projected-bio[data-composite="true"] .bio-person{animation:hololithNearLayer 11s ease-in-out infinite}
+ .holo-sector :is(.projected-bio,.regiment-hololith) .bio-signal-raster{
+   position:absolute;inset:0;width:100%;height:100%;z-index:9;pointer-events:none;image-rendering:pixelated;
+   opacity:.97;mix-blend-mode:screen;mask-image:radial-gradient(ellipse 63% 68% at 50% 48%,#000 24%,#000d 48%,#0003 76%,transparent 100%);
+ }
+ .holo-sector :is(.projected-bio,.regiment-hololith) .bio-signal-scene{
+   filter:brightness(var(--hololith-energy,1));mask-image:none!important;
+ }
+ .holo-sector :is(.projected-bio,.regiment-hololith) .bio-glitch-overlay{position:absolute;inset:0;z-index:6;pointer-events:none;overflow:hidden;isolation:isolate;}
+ .holo-sector :is(.projected-bio,.regiment-hololith) .bio-glitch-band{position:absolute;inset:0;overflow:hidden;clip-path:inset(var(--top) var(--cut-right) calc(100% - var(--bottom)) var(--cut-left));background:transparent!important;opacity:.88;animation:none;}
+ .holo-sector :is(.projected-bio,.regiment-hololith) .bio-glitch-inner,.holo-sector :is(.projected-bio,.regiment-hololith) .bio-glitch-echo{position:absolute;inset:0;overflow:hidden;animation:bioRealTear 1000ms steps(1,end) both;}
+ .holo-sector :is(.projected-bio,.regiment-hololith) .bio-glitch-echo{opacity:.32;mix-blend-mode:screen;animation:bioRealEcho 1000ms steps(1,end) both;}
+ .holo-sector .regiment-hololith .bio-signal-scene{animation:hololithWorldDepth 11s ease-in-out infinite}
+ @keyframes hololithFarLayer{0%,100%{transform:perspective(65cqw) rotateY(-7deg) translateX(-3%)}50%{transform:perspective(65cqw) rotateY(5deg) translateX(1%)}}
+ @keyframes hololithNearLayer{0%,100%{transform:translateX(-51%) perspective(55cqw) rotateY(6deg)}50%{transform:translateX(-47%) perspective(55cqw) rotateY(-5deg)}}
+ @keyframes hololithWorldDepth{0%,100%{transform:perspective(58cqw) rotateY(-5deg) scale(1.025)}50%{transform:perspective(58cqw) rotateY(6deg) scale(1.05)}}
+ @media(prefers-reduced-motion:reduce){
+  .holo-sector :is(.projected-bio,.regiment-hololith) :is(.bio-signal-scene,.bio-person,.bio-landscape){animation:none!important}
+  .holo-sector :is(.projected-bio,.regiment-hololith) .bio-glitch-overlay{display:none!important}
+ }
+}
+</style></template><template id="console-startup"><script src="src/services/store.js?v=2.1.0-20260917"></script>
     <script src="src/services/schemas.js?v=2.1.0-20260917"></script>
     <script src="src/services/storage.js?v=2.1.0-regiment-new"></script>
     <script data-packed src="src/catalogs/character.js?v=2.1.0-20260917"></script>
@@ -1426,15 +1465,15 @@ function holoSignal(t){for(let i=1;i<holoFrames.length;i++){if(t<=holoFrames[i][
     overlay.className='bio-glitch-overlay';
     overlay.setAttribute('aria-hidden','true');
     // Map-style torn signal: cut segments, shifted image, and a faint offset echo.
-    const bands=[[19,28,-10.0],[44,54,11.0],[73,79,-8.2]];
+    const bands=state.upper?[[17,22,-4.2],[42,49,6.1],[71,74,-3.6]]:[[19,28,-10.0],[44,54,11.0],[73,79,-8.2]];
     bands.forEach(([top,bottom,shift],i)=>{
       const band=document.createElement('div');
       band.className='bio-glitch-band';
       band.style.setProperty('--top',top+'%');
       band.style.setProperty('--bottom',bottom+'%');
       band.style.setProperty('--shift',shift+'%');
-      band.style.setProperty('--cut-left',(i===1?10:1)+'%');
-      band.style.setProperty('--cut-right',(i===1?1:9)+'%');
+      band.style.setProperty('--cut-left',(state.upper?(i===1?28:12):i===1?10:1)+'%');
+      band.style.setProperty('--cut-right',(state.upper?(i===1?11:35):i===1?1:9)+'%');
       band.style.setProperty('--band-delay',(i*22)+'ms');
       for(const name of ['bio-glitch-inner','bio-glitch-echo']){
         const inner=document.createElement('div');
@@ -1451,12 +1490,27 @@ function holoSignal(t){for(let i=1;i<holoFrames.length;i++){if(t<=holoFrames[i][
   }
   function paintBioRaster(state,now,still){
     const {canvas,ctx:g}=state,w=canvas.width,h=canvas.height;
-    const airborne=!!state.host.closest('.projected-bio,.mobile-bio');
+    const airborne=!!state.host.closest('.projected-bio,.mobile-bio,.regiment-hololith');
+    const upper=state.upper;
     const age=state.started?now-state.started:-1;
     const fault=age>=0&&age<1000;
     const strength=fault?Math.min(1,age/100,(1000-age)/170):0;
     const rnd=Math.random;
     g.clearRect(0,0,w,h);
+    if(upper){
+      const energy=still?1:.94+.035*Math.sin(now/310)+.025*Math.sin(now/97)-(fault?.13*strength:0);
+      state.host.style.setProperty('--hololith-energy',energy.toFixed(3));
+      for(let i=0;i<1050;i++){
+        const x=rnd()*w|0,y=rnd()*h|0;
+        g.fillStyle='rgba(151,252,95,'+(.10+rnd()*.32)+')';
+        g.fillRect(x,y,1+(i%7===0?2:0),1);
+      }
+      for(let i=0;i<32;i++){
+        const x=rnd()*w|0,y=rnd()*h|0;
+        g.fillStyle='rgba(207,255,140,'+(.16+rnd()*.35)+')';
+        g.fillRect(x,y,1+rnd()*7|0,1);
+      }
+    }
     // Fine-grained green phosphor snow is always visible, rather than a static stripe texture.
     g.fillStyle=airborne?'rgba(169,255,118,.085)':'rgba(157,240,92,.16)';
     for(let i=0;i<4200;i++)g.fillRect(rnd()*w|0,rnd()*h|0,1,1);
@@ -1465,7 +1519,7 @@ function holoSignal(t){for(let i=1;i<holoFrames.length;i++){if(t<=holoFrames[i][
     g.fillStyle=airborne?'rgba(159,249,110,.12)':'rgba(159,249,110,.20)';
     for(let i=0;i<155;i++)g.fillRect(rnd()*w|0,rnd()*h|0,1+rnd()*6|0,1);
     // Keep the subtle airborne traversal, never paint a bright full-width sweep on the CRT portrait.
-    if(airborne){
+    if(airborne&&!upper){
       const y=still?h*.38:(now%3400)/3400*h;
       const sweep=g.createLinearGradient(0,y-18,0,y+11);
       sweep.addColorStop(0,'rgba(87,173,43,0)');
@@ -1489,18 +1543,19 @@ function holoSignal(t){for(let i=1;i<holoFrames.length;i++){if(t<=holoFrames[i][
         g.fillRect(rnd()*w|0,centre+(rnd()-.5)*spread,20+rnd()*92,1+rnd()*3);
       }
       g.fillStyle='rgba(157,255,99,'+(.45*strength)+')';
-      g.fillRect(w*.07,centre,w*.86,1);
+      if(!upper)g.fillRect(w*.07,centre,w*.86,1);
+      else for(let j=0;j<7;j++)g.fillRect(w*(.15+rnd()*.55),centre+(rnd()-.5)*spread,3+rnd()*21,1);
     }
   }
   function tickBioGlitch(){
     if(!dialog.open||document.hidden)return;
     const now=performance.now(),still=bioReducedMotion.matches;
-    const active=screen.querySelector('.bridge')?.dataset.projection==='character';
-    const zones=active?['.projected-bio','.mobile-bio']:['.main-bio'];
+    const mode=screen.querySelector('.bridge')?.dataset.projection;
+    const zones=mode==='regiment'?['.regiment-hololith']:mode==='character'?['.projected-bio','.mobile-bio']:['.main-bio'];
     const hosts=new Set();
     for(const zone of zones){
       const el=screen.querySelector(zone);
-      const host=el?.querySelector('.bio-composite')||el?.querySelector('.bio-image');
+      const host=el?.querySelector('.bio-composite')||el?.querySelector('.bio-image')||el?.querySelector('.reg-world-plane');
       if(!host||!host.getClientRects().length||host.getBoundingClientRect().width<2)continue;
       hosts.add(host);
       let state=bioSignals.get(host);
@@ -1517,11 +1572,12 @@ function holoSignal(t){for(let i=1;i<holoFrames.length;i++){if(t<=holoFrames[i][
         host.append(canvas);
         const ctx=canvas.getContext('2d');
         if(!ctx){canvas.remove();continue;}
-        state={host,canvas,ctx,scene,overlay:null,started:0,next:now+bioDelay(),painted:false};
+        const upper=wide.matches&&!!host.closest('.projected-bio,.regiment-hololith');
+        state={host,canvas,ctx,scene,upper,overlay:null,started:0,next:now+(upper?1800+Math.random()*1800:bioDelay()),painted:false};
         bioSignals.set(host,state);
       }
       if(state.started&&(still||now-state.started>=1000)){
-        clearBioGlitch(state);state.next=now+bioDelay();
+        clearBioGlitch(state);state.next=now+(state.upper?4500+Math.random()*4500:bioDelay());
       }
       if(!still&&!state.started&&now>=state.next)startBioGlitch(state,now);
       if(!still||!state.painted){paintBioRaster(state,now,still);state.painted=true;}
@@ -1867,7 +1923,23 @@ function holoSignal(t){for(let i=1;i<holoFrames.length;i++){if(t<=holoFrames[i][
     const ready = 4 - new Set(errors.filter(e => e.step < 4).map(e => e.step)).size;
     const style = document.querySelector("#console-style")?.innerHTML ?? '<link rel="stylesheet" href="styles/bridge.css?v=4">';
     screen.innerHTML = `${style}
-      <main class="bridge"><div class="holo-sector" aria-hidden="true"><svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="bio-project-light" x="-12%" y="-12%" width="124%" height="124%" color-interpolation-filters="sRGB">
+      <main class="bridge"><div class="holo-sector" aria-hidden="true"><svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="hololith-world-relief" x="-12%" y="-12%" width="124%" height="124%" color-interpolation-filters="sRGB">
+<feColorMatrix in="SourceGraphic" type="saturate" values="0" result="gray"/>
+<feColorMatrix in="gray" type="matrix" values="0 0 0 0 .30  0 0 0 0 .91  0 0 0 0 .24  1.05 0 0 0 -.16" result="body"/>
+<feComponentTransfer in="body" result="soft"><feFuncA type="gamma" amplitude="0.48" exponent="1.18" offset="0"/></feComponentTransfer>
+<feConvolveMatrix in="gray" order="3" kernelMatrix="0 -1 0 -1 4 -1 0 -1 0" divisor="1" preserveAlpha="true" result="contours"/>
+<feColorMatrix in="contours" type="matrix" values="0 0 0 0 .73  0 0 0 0 1  0 0 0 0 .43  4.4 0 0 0 -.024" result="trace"/>
+<feGaussianBlur in="trace" stdDeviation="1.8" result="halo"/>
+<feComponentTransfer in="halo" result="mist"><feFuncA type="linear" slope=".88"/></feComponentTransfer>
+<feMerge><feMergeNode in="mist"/><feMergeNode in="soft"/><feMergeNode in="trace"/></feMerge></filter><filter id="hololith-person-relief" x="-12%" y="-12%" width="124%" height="124%" color-interpolation-filters="sRGB">
+<feColorMatrix in="SourceGraphic" type="saturate" values="0" result="gray"/>
+<feColorMatrix in="gray" type="matrix" values="0 0 0 0 .30  0 0 0 0 .91  0 0 0 0 .24  1.42 0 0 0 -.16" result="body"/>
+<feComponentTransfer in="body" result="soft"><feFuncA type="gamma" amplitude="0.73" exponent="1.18" offset="0"/></feComponentTransfer>
+<feConvolveMatrix in="gray" order="3" kernelMatrix="0 -1 0 -1 4 -1 0 -1 0" divisor="1" preserveAlpha="true" result="contours"/>
+<feColorMatrix in="contours" type="matrix" values="0 0 0 0 .73  0 0 0 0 1  0 0 0 0 .43  3.8 0 0 0 -.024" result="trace"/>
+<feGaussianBlur in="trace" stdDeviation="1.8" result="halo"/>
+<feComponentTransfer in="halo" result="mist"><feFuncA type="linear" slope=".88"/></feComponentTransfer>
+<feMerge><feMergeNode in="mist"/><feMergeNode in="soft"/><feMergeNode in="trace"/></feMerge></filter><filter id="bio-project-light" x="-12%" y="-12%" width="124%" height="124%" color-interpolation-filters="sRGB">
 <feColorMatrix in="SourceGraphic" type="saturate" values="0" result="gray"/>
 <feColorMatrix in="gray" type="matrix" values="0 0 0 0 .30  0 0 0 0 .91  0 0 0 0 .23  1.75 0 0 0 -.24" result="body"/>
 <feComponentTransfer in="body" result="soft"><feFuncA type="gamma" amplitude="1" exponent="1.04" offset="0"/></feComponentTransfer>
