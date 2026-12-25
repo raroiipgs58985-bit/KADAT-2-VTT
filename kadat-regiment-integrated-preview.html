@@ -334,6 +334,14 @@ body[data-registry-mode=regiment] [data-bridge-host] #main-content#main-content#
   & #regiment-builder-view #regiment-form .wizard-status{display:none!important}
   & #regiment-builder-view #regiment-result-view:not(.hidden){position:absolute!important;inset:27% auto auto 35.5%!important;width:30.6%!important;height:39.5%!important;overflow:auto!important;pointer-events:auto!important;padding:.5cqw;background:#081b0e!important;color:#d5f5cb;box-sizing:border-box}
   & #regiment-builder-view #regiment-result-view *{font-size:.76cqw!important;overflow-wrap:anywhere;max-width:100%}
+  & #regiment-builder-view .regiment-progress .wizard-roman{display:grid!important;place-items:center;align-self:stretch!important;line-height:1!important;letter-spacing:0!important;font-size:.67cqw!important;padding:0!important;margin:0!important}
+  & #regiment-builder-view #regiment-form .regiment-supply-head{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:.24cqw!important;margin:.18cqw 0!important}
+  & #regiment-builder-view #regiment-form .regiment-supply-head>div{display:flex!important;justify-content:space-between;align-items:center;gap:.20cqw!important;padding:.18cqw .25cqw!important;min-height:1.55cqw!important}
+  & #regiment-builder-view #regiment-form .regiment-supply-head>div:nth-child(n+3){display:none!important}
+  & #regiment-builder-view #regiment-result-view .regiment-record-map{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:.25cqw!important}
+  & #regiment-builder-view #regiment-result-view .result-toolbar{position:sticky!important;top:0;z-index:3;display:flex!important;flex-wrap:wrap;gap:.2cqw!important;background:#081b0e!important;padding:.3cqw!important;}
+  & #regiment-builder-view #regiment-result-view .regiment-result-panel{padding:.35cqw!important}
+
 }
 }</style><style id="crt-only-layout">
 body.station-app{margin:0;background:#070b0b;overflow:hidden}
@@ -1195,12 +1203,13 @@ h2 { margin: 0; font: inherit; }
  mask-composite:intersect;
 }
 
-.holo-sector .regiment-hololith{display:none}
+.holo-sector .regiment-hololith,.regiment-title{display:none}
 @media(min-width:781px){
+.bridge[data-projection=regiment] .hud.editing footer .regiment-title{display:block;color:#dac997;font:600 .58cqw/1 var(--mono,monospace);align-self:center;text-align:center;white-space:nowrap;pointer-events:none}
 .bridge[data-projection=regiment] .holo-sector :is(.sector-board,.caption-map,.projected-bio){visibility:hidden!important}
 .holo-sector .regiment-hololith{display:none}
 .bridge[data-projection=regiment] .holo-sector .regiment-hololith{display:block;position:absolute;left:34%;top:.02cqw;width:35%;height:16.5cqw;pointer-events:none;text-align:center;color:#bafa83;animation:regimentHololith 9s ease-in-out infinite;mix-blend-mode:screen;filter:drop-shadow(0 0 .32cqw #64bc3b88)}
-.regiment-hololith .reg-world-plane{position:absolute;inset:.35cqw 0 1.5cqw;mask-image:radial-gradient(ellipse 66% 74% at 50% 49%,#000 29%,#000c 51%,#0005 72%,transparent 100%);overflow:hidden}
+.regiment-hololith .reg-world-plane{position:absolute;inset:.35cqw 0 1.5cqw;mask-image:radial-gradient(ellipse 59% 61% at 50% 49%,#000 30%,#000c 51%,#0005 72%,transparent 100%);overflow:hidden}
 .holo-sector .regiment-hololith img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:grayscale(1) brightness(.84) contrast(1.13) url(#bio-phosphor);opacity:.88}
 .regiment-hololith .reg-world-plane::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,#02150352 0 1px,transparent 1px 3px);mix-blend-mode:multiply;}
 .regiment-hololith .reg-world-label,.regiment-hololith .reg-world-title{position:absolute;z-index:2;left:0;right:0;font:700 .88cqw/1.1 var(--mono,monospace);text-shadow:0 0 .4cqw #94ef53;letter-spacing:.08em;text-transform:uppercase}
@@ -1762,6 +1771,8 @@ function holoSignal(t){for(let i=1;i<holoFrames.length;i++){if(t<=holoFrames[i][
     if(!bridge||!root||!active||!view)return;
     const {calc,step,problems}=view;
     bridge.dataset.projection='regiment';
+    const footer=bridge.querySelector('.hud.editing footer');
+    if(footer&&!footer.querySelector('.regiment-title')){const t=document.createElement('span');t.className='regiment-title';t.textContent='КАДАТ / ПОЛКОВОЙ ФОРМУЛЯР';footer.insertBefore(t,footer.lastChild);}
     const holo=bridge.querySelector('.holo-sector');
     let world=holo.querySelector('.regiment-hololith');
     if(!world){world=document.createElement('div');world.className='regiment-hololith';holo.append(world);}
