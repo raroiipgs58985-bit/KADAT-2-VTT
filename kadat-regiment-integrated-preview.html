@@ -1607,6 +1607,7 @@ function holoSignal(t){for(let i=1;i<holoFrames.length;i++){if(t<=holoFrames[i][
     const projection=screen.querySelector(".bridge")?.dataset.projection;
     const projectingRegiment=projection==="regiment";
     const projectingCharacter=projection==="character"||projectingRegiment;
+    const upperOptics=wide.matches&&projectingCharacter;
     const clock=projectingCharacter?0:holoClock(rig,now);
     const [beamPower,mapPower]=holoSignal(clock);
     board.style.filter='opacity('+mapPower+')';
@@ -1635,14 +1636,14 @@ function holoSignal(t){for(let i=1;i<holoFrames.length;i++){if(t<=holoFrames[i][
     }else{
       beam.style.filter='none';
       rig.dim.setAttribute('values','0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  '+[-9*(1-beamPower),12*(1-beamPower),-2.4*(1-beamPower),0,-0.07].join(' '));
-      head.style.filter='url(#dim-lens)';
+      head.style.filter=upperOptics?'url(#hololith-lens)':'url(#dim-lens)';
     }
     const u=(1-Math.cos(phase*2))*.5;
     const x=26.56+.14*u, y=8.82+.62*u;
     const s=18.2/330;
     const desiredWidth=projectingCharacter?1360:1040;
     if(beam.width!==desiredWidth)beam.width=desiredWidth;
-    let axis,X,Y;
+    let axis,X,Y,opticalEnergy=1;
     if(projectingCharacter){
       // Aim at the visible biological image (not the hidden, tilted sector map).
       // The lens and projected image share the same bridge coordinate space.
@@ -1650,6 +1651,7 @@ function holoSignal(t){for(let i=1;i<holoFrames.length;i++){if(t<=holoFrames[i][
       const portrait=(projectingRegiment?screen.querySelector(".regiment-hololith .reg-world-plane"):null) || screen.querySelector(".projected-bio .bio-composite") ||
         screen.querySelector(".projected-bio .bio-image");
       const base=surface.getBoundingClientRect(),target=portrait?.getBoundingClientRect();
+      if(upperOptics){opticalEnergy=Number(portrait?.style.getPropertyValue("--hololith-energy"))||.95;const optic=screen.querySelector("#hololith-optic-intensity");if(optic)optic.setAttribute("slope",(.62*opticalEnergy).toFixed(3));}
       if(target?.width>1 && target.height>1 && base.width>1){
         const unit=base.width/100;
         X=(target.left+target.width*.52-base.left)/unit;
@@ -1704,11 +1706,49 @@ function holoSignal(t){for(let i=1;i<holoFrames.length;i++){if(t<=holoFrames[i][
         ctx.strokeStyle=color;ctx.lineWidth=.5+(i%5)*.36;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(l,0);ctx.stroke();ctx.restore();
       }
     }
+    if(upperOptics&&!rig.holoOpticSheet){
+      // A projected luminous field: soft optical density grows from the lens
+      // towards the image volume, with no flashlight spokes or rectangular wall.
+      const sheet=rig.holoOpticSheet=document.createElement('canvas');
+      sheet.width=512;sheet.height=448;
+      const ctx=sheet.getContext('2d'),im=ctx.createImageData(512,448);
+      const gaussian=q=>Math.exp(-q*q);
+      for(let j=0;j<448;j++)for(let i=0;i<512;i++){
+        const a=(i-48)/380,b=(j-224)/380,n=(j*512+i)*4;
+        if(a<0||a>1.18)continue;
+        const t=Math.min(1,a);
+        const radius=.015+.34*Math.pow(t,.98);
+        const end=Math.max(0,Math.min(1,(1.18-a)/.44));
+        const startFade=Math.min(1,a/.032);
+        const body=.20*gaussian(b/(radius+.012))*(.45+.55*t);
+        const transmission=.13*gaussian(b/(.012+.07*t))*Math.exp(-1.4*t);
+        const fringes=.024*gaussian(b/(radius*.8+.01))*(.6+.4*Math.sin(39*b/(radius+.01)+a*8));
+        im.data[n]=166;im.data[n+1]=245;im.data[n+2]=92;
+        im.data[n+3]=255*startFade*end*(body+transmission+fringes);
+      }
+      ctx.putImageData(im,0,0);
+    }
     const d=Math.hypot(X-x,Y-y);
     g.setTransform(40,0,0,40,-1000,0);g.clearRect(25,0,beam.width/40,18);
     g.translate(x,y);g.rotate(axis);g.scale(d/380,d/380*(projectingCharacter?1.18:1));
-    g.globalAlpha=(.70+.28*drive+.02*Math.cos(2*phase))*beamPower;
-    g.drawImage(rig.sheet,-48,-224);
+    if(upperOptics){
+      // The optic and the projection use the same signal power.
+      g.globalAlpha=.78*opticalEnergy;
+      g.drawImage(rig.holoOpticSheet,-48,-224);
+      const still=bioReducedMotion.matches;
+      for(let i=0;i<57;i++){
+        const a=((still?0:now*.00026)+i*.381966)%1.04;
+        const b=Math.sin(i*12.971)*(.014+.24*a)*(.46+.54*Math.sin(i*i*1.21)**2);
+        const alpha=(.08+.25*(.5+.5*Math.sin(i*7.31)))*Math.min(1,a/.15,(1.06-a)/.18);
+        if(alpha<=0)continue;
+        g.fillStyle='rgba(190,255,124,'+alpha.toFixed(3)+')';
+        g.fillRect(a*380,b*380,1.3+(i%4)*1.1,.7+(i%3)*.25);
+      }
+      g.globalAlpha=1;
+    }else{
+      g.globalAlpha=(.70+.28*drive+.02*Math.cos(2*phase))*beamPower;
+      g.drawImage(rig.sheet,-48,-224);
+    }
     const first=clock>=3150&&clock<3670,second=false;
     if(!first&&!second){
       if(rig.distorted){
@@ -1963,7 +2003,13 @@ function holoSignal(t){for(let i=1;i<holoFrames.length;i++){if(t<=holoFrames[i][
 <feGaussianBlur in="trace" stdDeviation="1.5" result="halo"/>
 <feComponentTransfer in="halo" result="faint"><feFuncA type="linear" slope=".8"/></feComponentTransfer>
 <feMerge><feMergeNode in="faint"/><feMergeNode in="soft"/><feMergeNode in="trace"/></feMerge>
-</filter><filter id="bio-phosphor" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="table" tableValues=".005 .04 .13 .38 .71 .96"/><feFuncG type="table" tableValues=".015 .17 .40 .70 .93 1"/><feFuncB type="table" tableValues=".008 .055 .12 .23 .46 .73"/></feComponentTransfer></filter><filter id="dim-lens" color-interpolation-filters="sRGB"><feColorMatrix id="green-mask" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0" result="mask"/><feComposite in="SourceGraphic" in2="mask" operator="out"/></filter><filter id="hostile-lens" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -9 12 -2.4 0 -.07" result="green"/><feComposite in="SourceGraphic" in2="green" operator="out" result="base"/><feColorMatrix id="lens-color" in="SourceGraphic" type="matrix" values="0 1 0 0 0  .12 0 0 0 0  0 .1 0 0 0  0 0 0 1 0" result="colored"/><feComposite in="colored" in2="green" operator="in" result="lens"/><feComponentTransfer in="lens" result="dimmed"><feFuncA id="lens-power" type="linear" slope="1"/></feComponentTransfer><feMerge><feMergeNode in="base"/><feMergeNode in="dimmed"/></feMerge></filter></svg><div class="sector-board"><svg class="chart" viewBox="16 18 760 520">
+</filter><filter id="bio-phosphor" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="table" tableValues=".005 .04 .13 .38 .71 .96"/><feFuncG type="table" tableValues=".015 .17 .40 .70 .93 1"/><feFuncB type="table" tableValues=".008 .055 .12 .23 .46 .73"/></feComponentTransfer></filter><filter id="hololith-lens" color-interpolation-filters="sRGB">
+<feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -3.6 5.2 -1.6 0 -.16" result="green"/>
+<feComposite in="SourceGraphic" in2="green" operator="out" result="base"/>
+<feColorMatrix in="SourceGraphic" type="matrix" values="0 .74 0 0 0  0 .96 0 0 0  0 .37 0 0 0  0 0 0 1 0" result="emission"/>
+<feComposite in="emission" in2="green" operator="in" result="optical"/>
+<feComponentTransfer in="optical" result="light"><feFuncA id="hololith-optic-intensity" type="linear" slope=".62"/></feComponentTransfer>
+<feMerge><feMergeNode in="base"/><feMergeNode in="light"/></feMerge></filter><filter id="dim-lens" color-interpolation-filters="sRGB"><feColorMatrix id="green-mask" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0" result="mask"/><feComposite in="SourceGraphic" in2="mask" operator="out"/></filter><filter id="hostile-lens" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -9 12 -2.4 0 -.07" result="green"/><feComposite in="SourceGraphic" in2="green" operator="out" result="base"/><feColorMatrix id="lens-color" in="SourceGraphic" type="matrix" values="0 1 0 0 0  .12 0 0 0 0  0 .1 0 0 0  0 0 0 1 0" result="colored"/><feComposite in="colored" in2="green" operator="in" result="lens"/><feComponentTransfer in="lens" result="dimmed"><feFuncA id="lens-power" type="linear" slope="1"/></feComponentTransfer><feMerge><feMergeNode in="base"/><feMergeNode in="dimmed"/></feMerge></filter></svg><div class="sector-board"><svg class="chart" viewBox="16 18 760 520">
 <defs><radialGradient id="star"><stop stop-color="#fffed3"/><stop offset=".29" stop-color="#d2ff95"/><stop offset=".34" stop-color="#c3ff4f" stop-opacity=".38"/><stop offset="1" stop-color="#a9fa45" stop-opacity="0"/></radialGradient>
 <clipPath id="rest"><path id="remain" clip-rule="evenodd"/></clipPath>
 <clipPath id="cut0"><path id="row0"/></clipPath><clipPath id="cut1"><path id="row1"/></clipPath><clipPath id="cut2"><path id="row2"/></clipPath>
