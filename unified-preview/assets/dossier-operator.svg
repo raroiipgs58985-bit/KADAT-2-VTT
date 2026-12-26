@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="none">
+  <defs>
+    <pattern id="mesh" width="6" height="6" patternUnits="userSpaceOnUse">
+      <path d="M6 0H0V6" stroke="#72e2d1" stroke-opacity=".23" stroke-width=".8"/>
+    </pattern>
+    <linearGradient id="visor" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#97ede2" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#2c6868" stop-opacity=".35"/>
+    </linearGradient>
+  </defs>
+  <g stroke="#67cfc5" stroke-opacity=".47">
+    <path d="M18 51V18h33m138 0h33v33m0 138v33h-33m-138 0H18v-33"/>
+    <circle cx="120" cy="103" r="77" stroke-dasharray="2 6"/>
+    <path d="M120 20v183M36 103h168"/>
+  </g>
+  <g stroke="#93fae7" stroke-linejoin="round">
+    <path d="m88 125-28 15-25 35-4 29 38 11h102l38-11-4-29-25-35-28-15-10 21-22 13-22-13z" fill="#152e36" stroke-width="2"/>
+    <path d="m64 144 20 10-10 37-41 13m143-60-20 10 10 37 41 13M77 195l20-26h46l20 26-15 19H92z" fill="url(#mesh)" stroke-width="1.4"/>
+    <path d="m84 51 17-18h38l17 18 4 41-10 23-18 18h-24l-18-18-10-23z" fill="#0d252f" stroke-width="2.1"/>
+    <path d="m91 63 11-10h36l11 10 2 19-10 14H99L89 82z" fill="url(#visor)" stroke-width="1.5"/>
+    <path d="M91 71h58m-52 37h46m-38 15h30m-13 49v29m-14-11h27" stroke-width="1.1"/>
+    <path d="m79 67-8 4v23l11 8m79-35 8 4v23l-11 8"/>
+  </g>
+  <g fill="#eabb73">
+    <path d="M35 115h13v2H35zm158 0h13v2h-13zM114 203h12v3h-12z"/>
+    <circle cx="119" cy="151" r="2"/>
+  </g>
+</svg>

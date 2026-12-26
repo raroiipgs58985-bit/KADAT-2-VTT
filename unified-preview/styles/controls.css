@@ -1,0 +1,93 @@
+/* One set of controls for every slotted editor. Each CRT scrolls on its own. */
+@media screen {
+  body.station-app {--phosphor:#c4f5ba;--hint:#9bbda6;--edge:#355845;--amber:#ffda90}
+  body.station-app #main-content[hidden],body.station-app #main-content [hidden],body.station-app #main-content .hidden{display:none!important}
+  body [data-bridge-host] #main-content#main-content#main-content#main-content {
+    & :is(.station-work,.station-list,.station-telemetry,.result-view,.console-stations,.backup-menu){
+      min-inline-size:0;overflow-wrap:anywhere;
+      & :is(input:not([type=checkbox],[type=radio]),select,textarea,button){
+        min-width:0;max-inline-size:100%;font-family:system-ui,sans-serif!important;
+        border:1px solid var(--edge)!important;border-radius:3px!important;
+        box-shadow:none!important;background:#081a11!important;color:var(--phosphor)!important;
+        white-space:normal;overflow-wrap:anywhere;
+      }
+      & :is(button.is-active,button[aria-pressed=true],button[aria-current=step],button[aria-current=true]){
+        background:#20371d!important;color:var(--amber)!important;border-color:#9f874c!important;
+      }
+      & :is(button[type=submit],button[id$="-next"],#ws-save,#export-xlsx):enabled{
+        background:#17432d!important;color:#dcffd2!important;border-color:#83c17a!important;font-weight:650
+      }
+      & :is(button,input,summary,select,textarea):focus-visible{outline:2px solid var(--amber)!important;outline-offset:-2px}
+      & button:disabled{opacity:.62}
+      & :is(.result-toolbar,.wizard-controls,.subtabs,.station-pages-nav){flex-wrap:wrap;gap:5px}
+      & :is(.result-document-code,.result-toolbar,.record-facts,.skill-profile-list,.tag,.muted){white-space:normal;max-width:100%;min-width:0}
+      & :is(.result-toolbar,.result-document-code,.dossier-columns,.result-columns,.armor-grid,.xeno-grid,.form-grid,.specialty-picker){grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr))!important}
+      & :is(.muted,.small-note,.stage-heading p){color:var(--hint)}
+      & :is(.result-toolbar,.panel,.dossier-section,.specialty-tile){box-shadow:none!important;background-image:none!important}
+      & :is(table,.character-card table){min-width:0!important;width:100%;table-layout:fixed}
+      & :is(th,td){white-space:normal!important;overflow-wrap:anywhere;padding:4px!important}
+    }
+    & .result-toolbar{display:flex;align-items:stretch;flex-wrap:wrap}
+    & .result-toolbar button{white-space:normal}
+    & #result-view:not(.hidden){background:none;box-shadow:none;padding:0;margin:0;position:static}
+    & .crt-review-identity h2{font:650 1.15em system-ui!important;overflow-wrap:anywhere;white-space:normal}
+    & #app-notice:not(.hidden){pointer-events:auto;overflow:auto}
+    & .station-telemetry .instrument-heading{flex-wrap:wrap;gap:4px}
+  }
+  /* Small status announcements are live regions, never floating click targets. */
+  [data-bridge-host] #system-feedback.system-feedback{pointer-events:none!important;max-width:26vw!important;inset:auto 1vw 1vw auto!important}
+  [data-bridge-host] #system-feedback.active{clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+}
+@media screen and (min-width:781px){
+  body.station-app [data-bridge-host] #main-content#main-content#main-content#main-content{
+    & :is(.station-work,.station-list,.station-telemetry){overscroll-behavior:contain;scroll-padding-block:10px}
+    & :is(.station-work,.station-telemetry,.station-list) button:hover:enabled{border-color:#9bbd71!important;color:#fff5bf!important}
+    & .station-list.result-toolbar{display:flex!important;flex-direction:column;align-items:stretch;overflow:auto!important}
+    & .result-toolbar button{flex-shrink:0}
+    & .result-view :is(.result-panel,.character-card,.dossier-section){padding:.28cqw!important;border:none!important}
+    & .result-view .result-toolbar{position:static}
+    & :is(.station-work,.station-telemetry) :is(.xeno-layout,.armor-layout,.summary-grid,.inventory-grid,.equipment-grid,.ws-comparison){grid-template-columns:minmax(0,1fr)!important}
+    & .station-list .wizard-step-button{min-height:1.66cqw!important;margin-bottom:0!important}
+    & .station-list .wizard-step-copy{flex:1}
+    & :is(.wizard-step-copy,.wizard-step-copy strong){white-space:normal!important}
+    & .station-work .stage-heading h2{font-size:clamp(15px,1cqw,21px)!important}
+    & .station-telemetry :is(dt,dd,strong){overflow-wrap:anywhere!important}
+    & .station-work .subtabs{display:flex;flex-wrap:wrap}
+    & .station-work .subtabs button{flex:1 1 100px}
+    & .backup-menu[open] .file-actions{max-height:32%!important;overflow:auto}
+  }
+}
+@media screen and (max-width:780px){
+  [data-bridge-host] #system-feedback.system-feedback{max-width:85vw!important;inset:auto 10px 64px auto!important}
+  body.station-app [data-bridge-host] #main-content#main-content#main-content#main-content{
+    & :is(.station-grid,.station-work,.station-list,.station-telemetry,.result-view,.crt-editor-content,.builder-view,.result-panel,.character-card,.panel,.ws-catalog,.ws-catalog-list,.result-toolbar,.station-pages-nav,.form-grid,.wizard-controls,.crt-review-panel){min-width:0!important;max-width:100%!important;box-sizing:border-box}
+    & :is(.station-work,.station-list,.station-telemetry,.result-view,.console-stations,.subtabs,.backup-menu,.station-pages-nav,.station-switch,.crt-review-tabs){
+      & :is(button,input:not([type=checkbox],[type=radio]),select,summary,textarea){font-size:15px!important;line-height:1.28!important;min-height:44px!important;height:auto;white-space:normal}
+      & :is(input:not([type=checkbox],[type=radio]),textarea){font-size:16px!important}
+      & :is(p,li,dt,dd,label){font-size:15px!important;line-height:1.4;overflow-wrap:anywhere}
+      & :is(.stage-heading h2,h3){font-size:19px!important}
+      & :is(.panel,.dossier-section,.result-panel){padding:8px!important}
+      & :is(.result-toolbar,.wizard-controls){position:static!important;display:flex;flex-wrap:wrap;gap:6px}
+      & :is(.form-grid,.subtabs,.station-pages-nav,.xeno-layout,.armor-grid,.armor-workspace,.dossier-columns,.detail-body,.regiment-preview-grid,.summary-grid,.equipment-grid,.ws-catalog-filters,.ws-comparison,.feature-layout,.purchase-panel){grid-template-columns:minmax(0,1fr)!important}
+      & :is(.station-pages-nav,.subtabs){display:flex!important;flex-wrap:wrap;gap:4px}
+      & :is(.station-pages-nav,.subtabs) button{flex:1 1 auto;padding:6px!important}
+    }
+    & .console-stations{grid-template-columns:1fr 1fr 1.3fr}
+    & .station-switch{background:#061810;padding:4px 0}
+    & .station-switch button,& .console-stations button{padding:4px!important;min-width:0;font-size:14px!important}
+    & .station-switch button[aria-pressed=true]{color:var(--amber);border-color:#ac954c}
+    & .backup-menu[open] .file-actions{position:fixed!important;inset:auto 12px 65px!important;width:auto!important;max-height:60dvh!important;overflow:auto;z-index:20}
+    & .result-view:not(.hidden) .result-toolbar{display:grid!important;grid-template-columns:minmax(0,1fr)!important}
+    & .result-view #result{padding:7px!important}
+    & :is(.ws-catalog-row,.ws-catalog-head){grid-template-columns:minmax(0,1fr) 6em 2em!important;gap:3px}
+  }
+}
+@media screen and (min-width:781px) {
+ body.station-app [data-bridge-host] #main-content#main-content#main-content#main-content {
+   & #result-view:not(.hidden){height:100%;width:100%}
+   & #result-view .result-toolbar{flex-flow:column nowrap!important}
+   & #result-view .result-toolbar>*{width:100%;flex:none;order:initial}
+   & #result .station-dossier{display:block}
+   & #result .station-pages-nav{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ }
+}

@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 490" fill="none">
+ <defs>
+  <pattern id="hatch" patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(28)"><path stroke="#9affde" opacity=".48" d="M0 0v5"/></pattern>
+  <linearGradient id="shell" x2=".95" y2=".5">
+   <stop stop-color="#163634"/><stop offset=".37" stop-color="#478c7b"/><stop offset=".7" stop-color="#214843"/><stop offset="1" stop-color="#0e2729"/>
+  </linearGradient>
+  <linearGradient id="glass" x2=".3" y2="1">
+   <stop stop-color="#effff1"/><stop offset=".5" stop-color="#82dabe"/><stop offset="1" stop-color="#367266"/>
+  </linearGradient>
+  <path id="hose" d="M179 277C121 283 103 350 182 366S330 374 349 306"/>
+  <g id="fastener" stroke-width="1.5"><circle r="6" fill="#112827"/><path d="M-3 2l6-4"/></g>
+ </defs>
+ <g stroke="#77dbb8" opacity=".48">
+  <circle cx="260" cy="231" r="214" stroke-dasharray="1 7" stroke-width="7"/>
+  <circle cx="260" cy="231" r="192" stroke-dasharray="109 4 3 9"/>
+  <path d="M260 0v490M0 231h520M18 130h484M18 335h484" stroke-dasharray="3 6"/>
+  <path d="M25 101V44h57m356 0h57v57M25 373v57h57m356 0h57v-57"/>
+ </g>
+ <g stroke="#a1f5d6" stroke-width="2.4" stroke-linejoin="round">
+  <path fill="#102c2e" d="M31 405l24-64 65-36 47-8 17-53 144-10 18 56 87 35 49 76-93 45-103 18-134-6z"/>
+  <path fill="url(#shell)" d="M45 400l26-51 67-29 40 21 38 77 123 24-51 21-135-9zM356 306l84 32 39 64-108 36-54-30z"/>
+  <path fill="url(#hatch)" d="M51 399l23-40 65-29 28 20 18 43-49-21zM355 316l-25 87 66 19 51-76z"/>
+  <path d="M32 404l93-37 66 29 41 47m-86-14 13 6 31 3m195-96 23 7 33 49-69 31M177 311l35 73 91 25 57-69" stroke-width="4"/>
+  <path fill="#0c2829" d="M194 243l6 94 62 35 65-18 14-96z"/>
+  <path d="M216 306l11 38 44 18 37-19m-83-24 45 24 46-18" stroke-width="5" stroke-dasharray="3 4"/>
+  <path fill="url(#shell)" d="M120 184l10-52 27-47 56-31 75-8 49 19 42 46 7 54-32 34-37 10-133 15z"/>
+  <path fill="url(#hatch)" d="M130 164l12-38 25-36 53-29 61-8-62 25-39 49-8 31z"/>
+  <path d="M183 143l10-36 33-32 43-16 43 3 30 21 20 38m-139 21 7-31 36-31 43-9m-90 53 15-31 24-16" stroke-width="1.2"/>
+  <path fill="#1d3939" d="M105 136l55-12 28 39-19 91-46-10-17-35zM111 146l40-8 20 30-9 32-43 1z"/>
+  <path d="M113 125l-6-77 6-8 9 83M102 192H89l-3-37 17-5m22 12 22-3m-20 11 24-3m-21 12 20-3" stroke-width="3"/>
+  <path fill="#0d282c" d="M193 158l56-25 124-18 36 13-18 33-36 10-10 51-5 56-35 36-53-11-63-67z"/>
+  <path fill="url(#glass)" d="M218 169l53-20 108-18-19 31-15 31-71 26-39-26z"/>
+  <path d="M260 203l77-27 15-33m-109 44 23-26 73-17m-61 11-22 29m32-29-19 31" stroke="#d6ffeb" stroke-width="2"/>
+  <path fill="url(#shell)" d="M218 185l62 44 43-20 31-12 32 60-13 38-48 29-63-9-55-60z"/>
+  <path fill="url(#hatch)" d="M217 217l66 35 23 51-40-5-40-43z"/>
+  <path fill="#102628" d="M308 230l43-21 29 49-16 26-39 21-18-28z"/>
+  <path d="M320 233l15 47m-6-51 16 46m-7-50 16 45m-7-49 15 43" stroke-width="4"/>
+  <circle cx="192" cy="212" r="55" fill="#162e2f"/><circle cx="192" cy="212" r="46" stroke-dasharray="6 3" stroke-width="6"/>
+  <circle cx="192" cy="212" r="36" fill="url(#shell)"/><path d="M165 203l48-14 4 10-49 14zm6 19 46-14 3 8-46 15z" fill="#a1f5d6"/>
+  <use href="#hose" stroke-width="21"/><use href="#hose" stroke="#0a2524" stroke-width="17"/><use href="#hose" stroke-width="16" stroke-dasharray="1.5 5"/>
+  <use href="#fastener" x="315" y="107"/><use href="#fastener" x="242" y="246"/><use href="#fastener" x="108" y="354"/><use href="#fastener" x="418" y="362"/>
+  <path fill="#172e2a" d="M218 387l68 22 53-23-3 41-51 22-50-19z"/>
+  <path d="M243 406l43 18 40-19m-77 13 37 16 35-16" stroke-width="4"/>
+ </g>
+ <g stroke="#f7c982" stroke-width="2"><path d="M64 224h44m222-57 82-82h67m-90 182 54 30h36M6 224h22m464 73h21"/><circle cx="327" cy="170" r="5"/><circle cx="385" cy="265" r="4"/></g>
+</svg>
