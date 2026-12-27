@@ -1,0 +1,276 @@
+@media screen {
+  body.station-app.console-app[data-registry-mode] {
+    --terminal: #091715;
+    --console: #091715;
+    --console-panel: #10221e;
+    --console-raised: #18352d;
+    --console-line: #53685b;
+    --console-ink: #e1efe5;
+    --console-muted: #a5beb0;
+    --console-active: #8af1c3;
+    --console-focus: #b2ffd8;
+    --field: #071510;
+    --list-ink: #f3cb82;
+    --list-panel: #221d16;
+    --hardware: #555952;
+    --trim: #232923;
+    --segment-on: #83e6b4;
+    color-scheme: dark;
+    background: #292e2b;
+    color: var(--console-ink);
+  }
+  body.station-app .page {
+    width: min(100% - 20px, 1550px);
+    margin: 10px auto;
+    padding: 0 10px 10px;
+    background: var(--hardware);
+    border: 1px solid #81847a;
+    border-radius: 6px;
+    box-shadow: 0 0 0 3px #1d221f, inset 0 -2px #111b16;
+  }
+  body.station-app[data-registry-mode] #console-masthead {
+    border: 0;
+    background: transparent;
+    padding: 4px 2px;
+    min-height: 51px;
+  }
+  .station-app .hero .brand > span {
+    display: grid;
+    gap: 2px;
+    color: #fff9ea;
+    font: 750 1.22rem/1 system-ui, sans-serif;
+    letter-spacing: .19em;
+  }
+  .station-app .hero .brand small {
+    display: block;
+    color: #eff0df;
+    font: 520 .71rem/1.1 system-ui, sans-serif;
+    letter-spacing: .05em;
+  }
+  .station-app .hero :is(.header-vtt, .backup-menu > summary) {
+    border: 1px solid #8c9085;
+    background: #29332c;
+    border-radius: 3px;
+    color: #f5efe2;
+  }
+  body.station-app .console-grid { display: block; margin-top: 0; }
+  body.station-app[data-registry-mode] #registry-mode-switch {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 3px;
+    margin: 0 0 7px;
+  }
+  body.station-app[data-registry-mode] #registry-mode-switch button {
+    display: grid;
+    place-items: center;
+    padding: 4px 2px;
+    border: 1px solid #86897e;
+    border-radius: 3px;
+    background: #343a34;
+    color: #eef1e6;
+    box-shadow: inset 0 -3px #252924;
+  }
+  body.station-app[data-registry-mode] #registry-mode-switch button strong {
+    font: 700 clamp(.64rem, 2.8vw, .9rem)/1.12 system-ui, sans-serif;
+  }
+  body.station-app[data-registry-mode] #registry-mode-switch button.is-active {
+    color: #111e15;
+    background: #dddcaf;
+    border-color: #f6edbb;
+    box-shadow: inset 0 -3px #a6a57a;
+    clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+  }
+  .station-app .console-screen {
+    background: #0b1210;
+    border: 2px solid var(--trim);
+    box-shadow: 0 1px #94988a;
+    padding: clamp(7px, 2vw, 18px);
+  }
+  .station-app .workspace-heading {
+    min-height: 32px;
+    padding: 0 2px 6px;
+    margin: 0 0 9px;
+    border-bottom: 1px solid #466054;
+    gap: 6px;
+  }
+  .station-app .workspace-heading h1 { font-size: clamp(1.06rem, 4.25vw, 1.44rem); }
+  .station-app .workspace-heading #save-status { font: .74rem/1.1 system-ui, sans-serif; }
+  .station-app .page-footer {
+    border: 0;
+    margin: 4px 0 0;
+    padding: 4px 0;
+    background: none;
+  }
+  .station-app .page-footer a { color: #fff9e7; font-weight: 600; }
+
+  .station-grid {
+    display: grid;
+    grid-template-columns: minmax(152px, .74fr) minmax(0, 2fr) minmax(175px, 1fr);
+    align-items: start;
+    gap: 10px;
+  }
+  .station-grid > * { min-width: 0; }
+  .station-grid:has(> form.station-work.hidden) { display: none; }
+  .station-grid .station-list { grid-column: 1; }
+  .station-grid .station-work { grid-column: 2; min-width: 0; }
+  .station-grid .station-telemetry { grid-column: 3; min-width: 0; }
+  .station-grid #workshop-stage { display: contents; }
+  .station-grid #character-mobile-summary { display: none; }
+  .station-switch { display: none; }
+  .station-app .station-list,
+  .station-app .station-telemetry {
+    margin: 0;
+    padding: 9px;
+    border: 1px solid #667565;
+    min-width: 0;
+    background: var(--list-panel);
+    box-shadow: inset 0 0 0 2px #0d140e;
+  }
+  .station-app .station-telemetry { background: #10201b; }
+  body.station-app.console-app .console-screen :is(#wizard-progress, .station-list.wizard-progress) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 5px;
+    gap: 0;
+    margin: 0;
+    background: var(--list-panel);
+    border: 1px solid #7a6c48;
+    overflow: visible;
+  }
+  body.station-app.console-app .console-screen :is(#wizard-progress, .station-list) .wizard-step-button {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr);
+    justify-content: stretch;
+    justify-items: start;
+    align-content: center;
+    min-height: 52px;
+    padding: 6px;
+    gap: 6px;
+    border: 1px solid transparent;
+    border-bottom-color: #534535;
+    background: transparent;
+    color: var(--list-ink);
+    text-align: left;
+    box-shadow: none;
+  }
+  body.station-app.console-app .console-screen :is(#wizard-progress, .station-list) .wizard-step-button.is-active {
+    border-color: #af975e;
+    background: #403323;
+    color: #fff0b9;
+    box-shadow: inset 3px 0 var(--list-ink);
+    clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  }
+  .station-app .station-list .wizard-roman {
+    display: inline-block;
+    min-width: 18px;
+    color: #d4b977;
+    font: .72rem/1.1 ui-monospace, monospace;
+  }
+  .station-app .station-list .wizard-step-copy { display: grid; gap: 3px; }
+  .station-app .station-list .wizard-step-copy strong { font-size: .94rem; }
+  .station-app .station-list .wizard-step-copy small { display: block; color: #dcc59e; font-size: .73rem; }
+  .station-app .station-list .step-full { display: inline !important; }
+  .station-app .station-list .step-compact { display: none !important; }
+
+  body.station-app[data-registry-mode] .console-screen :is(.station-work, .station-telemetry, #result) {
+    min-width: 0;
+    padding: clamp(9px, 1.6vw, 19px);
+    background: var(--terminal);
+    border: 1px solid #527764;
+    border-image: none;
+    box-shadow: none;
+  }
+  body.station-app[data-registry-mode] .console-screen .station-telemetry {
+    padding: 10px;
+    background: #0d251c;
+    color: var(--console-active);
+  }
+  .station-app .station-telemetry :is(h2,h3,h4,.card-eyebrow,.instrument-heading) { color: var(--console-active); }
+  .station-app .station-telemetry .live-summary { display: block; margin: 0; padding: 0; }
+  .station-app .station-telemetry .live-stat-profile { display: grid; gap: 5px; }
+  .station-app .station-telemetry .experience-values { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 4px; }
+  .station-app .station-telemetry .experience-values strong { font-size: 1rem; }
+  .station-app .station-telemetry :is(.record-cover, .live-heading) { margin: 0 0 5px; }
+  .station-app .station-telemetry .summary-profile { margin-top: 10px; }
+  .station-app .station-work :is(.mobile-record-strip, .stage-index, .stage-kicker) { display: none; }
+  .station-app .station-work .stage-heading { margin: 0 0 9px; padding: 0 0 7px; }
+  .station-app .station-work .stage-heading h2 { font-size: clamp(1.05rem, 4vw, 1.35rem); }
+  .station-app .station-work .stage-heading > div { min-width: 0; }
+  .station-app .station-work :is(.origin-card, .choice-field, .specialty-area, .stage-issues, .purchase-panel, .regiment-choice-card, .regiment-equipment-card, .xeno-info-card, .stat-card, .advance-card, .ws-mount) {
+    border: 0;
+    border-bottom: 1px solid #3d5548;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .station-app .station-work :is(.origin-card, .choice-field, .purchase-panel) { padding-inline: 0; }
+  .station-app .station-work .stage-issues { margin-block: 0; }
+  .station-app .station-work .station-pages-nav { margin-bottom: 11px; }
+  .station-pages-nav, .station-app .console-stations {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: stretch;
+  }
+  .station-app :is(.station-pages-nav, .station-switch, .console-stations) button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 44px;
+    margin: 0;
+    padding: 5px 9px;
+    border: 1px solid #557265;
+    border-radius: 0;
+    background: #132820;
+    box-shadow: none;
+    color: var(--console-ink);
+    font: 650 .84rem/1.2 system-ui, sans-serif;
+  }
+  .station-app :is(.station-pages-nav, .station-switch, .console-stations) button[aria-pressed="true"] {
+    border-color: #80c6a2;
+    background: #255041;
+    color: #e5fff0;
+    box-shadow: inset 0 -2px #86ddb0;
+  }
+  .station-app [data-station-active="false"] { display: none !important; }
+  .station-app .station-empty { padding: 18px 0; color: var(--console-muted); }
+  .station-app .station-list .ws-catalog-list { max-height: min(52vh, 510px); }
+  .station-app .station-list .ws-catalog-row { color: var(--list-ink); background: transparent; }
+  .station-app .station-list .ws-catalog-row.is-active { background: #403322; border-color: #af975e; }
+  .station-app .station-list h2 { margin-top: 0; font-size: 1.15rem; }
+  .station-app .station-work #ws-save { width: 100%; margin-top: 12px; }
+  @media (max-width: 780px) {
+    body.station-app .page {
+      margin: 5px auto;
+      width: calc(100% - 10px);
+      padding: 0 5px 5px;
+    }
+    body.station-app[data-registry-mode] #registry-mode-switch {
+      grid-template-columns: 1.05fr .65fr .88fr 1.03fr 1.24fr;
+    }
+    .station-grid { display: block; }
+    .station-switch { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; margin-bottom: 7px; }
+    .station-app [data-station-view="list"] :is(.station-work, .station-telemetry),
+    .station-app [data-station-view="work"] :is(.station-list, .station-telemetry),
+    .station-app [data-station-view="data"] :is(.station-list, .station-work) { display: none !important; }
+    .station-app .station-work .form-grid { gap: 7px; }
+    .station-app .station-work .wizard-controls { gap: 4px; grid-template-columns: auto minmax(55px, 1fr) auto; }
+    .station-app .station-work .wizard-controls button { padding-inline: 6px; }
+    .station-app .station-work .wizard-status { min-width: 0; }
+  }
+  @media (min-width: 1050px) {
+    .station-dossier {
+      display: grid;
+      grid-template-columns: minmax(155px,.69fr) minmax(0,3fr);
+      align-items: start;
+      gap: 13px;
+    }
+    .station-dossier > .station-pages-nav { display: grid; }
+    .station-dossier > .station-pages-nav button { justify-content: start; }
+  }
+}
+@media print {
+  .station-switch, .station-pages-nav { display: none !important; }
+}
